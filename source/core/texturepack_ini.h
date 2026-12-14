@@ -1,6 +1,6 @@
 #pragma once
 
-// The one line that switches XIII to an alternative texture pack, kept in a plain header so it can be
+// The path list that switches XIII to an alternative texture pack, kept in a plain header so it can be
 // tested outside the fix.
 //
 // XIII.exe adds "..\TexturesPC\*.utx" to the package search paths itself. The engine searches the Paths
@@ -26,6 +26,8 @@ namespace texturepack
 {
     inline constexpr const char* szPathsLine = "Paths=..\\TexturesAI\\*.utx";
 
+    inline constexpr const char* szGenerated = "Paths=..\\TexturesGenerated\\*.utx";
+
     inline std::string Trimmed(const std::string& s)
     {
         const auto a = s.find_first_not_of(" \t\r");
@@ -41,10 +43,10 @@ namespace texturepack
             { return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y)); });
     }
 
-    // Adds (bOn) or removes the line. 1 = file rewritten, 0 = already as wanted, -1 = unreadable, no
-    // [Core.System] section, or not writable. Bytes outside the one line are kept as they are, line
+    // Updates both managed paths. 1 = file rewritten, 0 = already as wanted, -1 = unreadable, no
+    // [Core.System] section, or not writable. Bytes outside those lines are kept as they are, line
     // endings included.
-    inline int SetPathsLine(const std::filesystem::path& ini, bool bOn)
+    inline int SetPathsLine(const std::filesystem::path& ini, bool upscale, bool generated)
     {
         std::ifstream in(ini, std::ios::binary);
         if (!in)
@@ -74,9 +76,9 @@ namespace texturepack
             nPos = nEnd + 1;
         }
 
-        std::erase_if(aLines, [](const std::string& s) { return EqualNoCase(Trimmed(s), szPathsLine); });
+        std::erase_if(aLines, [](const std::string& s) { return EqualNoCase(Trimmed(s), szPathsLine) || EqualNoCase(Trimmed(s), szGenerated); });
 
-        if (bOn)
+        if (upscale || generated)
         {
             size_t nSection = aLines.size();
             for (size_t i = 0; i < aLines.size(); ++i)
@@ -100,7 +102,10 @@ namespace texturepack
                     break;
             }
 
-            aLines.insert(aLines.begin() + static_cast<std::ptrdiff_t>(nInsert), szPathsLine);
+            if (generated)
+                aLines.insert(aLines.begin() + nInsert++, szGenerated);
+            if (upscale)
+                aLines.insert(aLines.begin() + nInsert, szPathsLine);
         }
 
         std::string sNew;

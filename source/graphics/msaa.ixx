@@ -298,11 +298,12 @@ static void __fastcall ReadPixels(uint8_t* pThis, void*, uint8_t* pViewport, uin
         LogWarn("MSAA: the front buffer readback failed, MSAA goes off at the next device reset");
 }
 
+#include "presentation_retry.inl"
+
 static HRESULT __stdcall Reset(void* pDevice, D3DPRESENT_PARAMETERS8* pParams)
 {
     ReleaseSurface();
-    ApplyMSAA(pParams);
-    return vmReset.stdcall<HRESULT>(pDevice, pParams);
+    return TryPresentation(pParams, [&] { return vmReset.stdcall<HRESULT>(pDevice, pParams); });
 }
 
 static HRESULT __stdcall CreateDevice(void* pThis, uint32_t nAdapterIn, uint32_t nDeviceTypeIn, HWND hFocusWindow,
@@ -315,9 +316,10 @@ static HRESULT __stdcall CreateDevice(void* pThis, uint32_t nAdapterIn, uint32_t
     if (hFocusWindow)
         hPresentWindow = hFocusWindow;
 
-    ApplyMSAA(pParams);
-
-    const auto hr = vmCreateDevice.stdcall<HRESULT>(pThis, nAdapterIn, nDeviceTypeIn, hFocusWindow, nBehaviorFlags, pParams, ppReturnedDeviceInterface);
+    const auto hr = TryPresentation(pParams, [&] {
+        return vmCreateDevice.stdcall<HRESULT>(pThis, nAdapterIn, nDeviceTypeIn, hFocusWindow,
+            nBehaviorFlags, pParams, ppReturnedDeviceInterface);
+    });
 
     if (SUCCEEDED(hr) && ppReturnedDeviceInterface && *ppReturnedDeviceInterface)
     {

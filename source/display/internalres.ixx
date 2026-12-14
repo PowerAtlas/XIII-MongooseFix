@@ -310,16 +310,16 @@ export void PresentInternalRes(uint8_t* pRenderDevice)
     if (!bActive || !pDevice || pRenderDevice != pStampedRenderDevice)
         return;
 
-    Call<nCaptureStateBlockSlot, HRESULT>(pDevice, nStateBlock);
+    if (Failed(Call<nCaptureStateBlockSlot, HRESULT>(pDevice, nStateBlock)))
+        return;
 
     if (Ok(Call<nSetRenderTargetSlot, HRESULT>(pDevice, pOriginalTarget, pOriginalDepth)))
     {
         // Unbound first, the resolve reads the surface the frame was drawn into.
-        if (pMSTarget)
-            Call<nCopyRectsSlot, HRESULT>(pDevice, pMSTarget, static_cast<const RECT*>(nullptr), 0u,
-                pTargetSurface, static_cast<const POINT*>(nullptr));
+        const bool resolved = !pMSTarget || Ok(Call<nCopyRectsSlot, HRESULT>(pDevice, pMSTarget, static_cast<const RECT*>(nullptr), 0u,
+                pTargetSurface, static_cast<const POINT*>(nullptr)));
 
-        if (Ok(Call<nBeginSceneSlot, HRESULT>(pDevice)))
+        if (resolved && Ok(Call<nBeginSceneSlot, HRESULT>(pDevice)))
         {
             DrawQuad(pDevice);
             Call<nEndSceneSlot, HRESULT>(pDevice);
@@ -443,8 +443,16 @@ export void ApplyInternalRes(uint8_t* pRenderDevice, uint8_t* pViewport)
         if (Ok(Call<nCreateDepthStencilSurfaceSlot, HRESULT>(pDevice, static_cast<uint32_t>(nWantX), static_cast<uint32_t>(nWantY),
                 nDepthFormat, n, &pTargetDepth)) && pTargetDepth)
         {
-            nSamples = n;
-            break;
+            // A legal colour/depth pair can still lack a working resolve.
+            const auto hr = Call<nCopyRectsSlot, HRESULT>(pDevice, pMSTarget, static_cast<const RECT*>(nullptr),
+                0u, pTargetSurface, static_cast<const POINT*>(nullptr));
+            if (Ok(hr))
+            {
+                nSamples = n;
+                break;
+            }
+            LogWarn("MSAA: {}x resolve rejected (0x{:08X}), trying a lower sample count", n, static_cast<uint32_t>(hr));
+            ReleaseCom(pTargetDepth);
         }
 
         pTargetDepth = nullptr;

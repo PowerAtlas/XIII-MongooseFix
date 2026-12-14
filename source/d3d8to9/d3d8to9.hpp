@@ -220,12 +220,12 @@ public:
 
 	IDirect3DTexture9 *GetProxyInterface() const { return ProxyInterface; }
 	// What SetTexture binds: an HD replacement of the content when there is one (hd_textures.hpp).
-	IDirect3DTexture9 *GetBindInterface() const { return Replacement ? Replacement : ProxyInterface; }
+	HRESULT Bind(IDirect3DDevice9 *device, DWORD stage) const;
 	// d3d8to9 never deletes a wrapper: a texture created later at a freed texture's address gets the old
 	// wrapper back from the lookup table, so CreateTexture clears what belonged to the previous one.
-	void ResetReplacement() { Replacement = nullptr; pLockedBits = nullptr; nLockedPitch = 0; }
+	void ResetReplacement() { ReplacementKey = 0; pLockedBits = nullptr; nLockedPitch = 0; }
 	// UpdateTexture copies the content, so the match travels with it.
-	void CopyReplacementFrom(const Direct3DTexture8 *pSource) { Replacement = pSource->Replacement; }
+	void CopyReplacementFrom(const Direct3DTexture8 *pSource) { ReplacementKey = pSource->ReplacementKey; }
 
 	virtual HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void **ppvObj) override;
 	virtual ULONG STDMETHODCALLTYPE AddRef() override;
@@ -253,7 +253,7 @@ public:
 private:
 	Direct3DDevice8 *const Device;
 	IDirect3DTexture9 *const ProxyInterface;
-	IDirect3DTexture9 *Replacement = nullptr;   // owned by the HD texture cache
+	unsigned long long ReplacementKey = 0;
 	void *pLockedBits = nullptr;                 // level 0, whole surface, while locked for writing
 	INT nLockedPitch = 0;
 };

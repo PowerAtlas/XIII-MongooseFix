@@ -73,7 +73,7 @@ workspace "XIIIMongooseFix"
 
    includedirs { "source" }
    includedirs { "source/includes" }
-   files { "source/**.h", "source/**.hpp", "source/**.cpp", "source/**.hxx", "source/**.ixx" }
+   files { "source/**.h", "source/**.hpp", "source/**.cpp", "source/**.hxx", "source/**.inl", "source/**.ixx" }
    files { "source/resources/Versioninfo.rc" }
 
    files { "source/d3d8to9/MemoryModule/MemoryModule.c" }

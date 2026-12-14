@@ -88,14 +88,12 @@ static bool bSizeApplied = false;
 // What the device is built from; anything else in the ini can change without a reset.
 // Multisampling goes into the present parameters and the internal target is built in SetRes, so
 // both only move on a reset.
-using DeviceKey_t = std::array<int32_t, 7>;
+using DeviceKey_t = std::array<int32_t, 4>;
 
 static DeviceKey_t DeviceKey()
 {
     return { MongooseFixSettings.GetInt(PREF_DISPLAYMODE), MongooseFixSettings.GetInt(PREF_RESOLUTIONX),
-        MongooseFixSettings.GetInt(PREF_RESOLUTIONY), MongooseFixSettings.GetInt(PREF_VSYNC),
-        MongooseFixSettings.GetInt(PREF_MSAA), MongooseFixSettings.GetInt(PREF_INTERNALRESX),
-        MongooseFixSettings.GetInt(PREF_INTERNALRESY) };
+        MongooseFixSettings.GetInt(PREF_RESOLUTIONY), MongooseFixSettings.GetInt(PREF_VSYNC) };
 }
 
 static DeviceKey_t aDeviceKey{};
@@ -275,6 +273,9 @@ static int __fastcall SetRes(uint8_t* pThis, void*, void* pViewport, int nX, int
     ReleasePostFX();
 
     const auto nResult = shSetRes.fastcall<int>(pThis, nullptr, pViewport, nX, nY, nFullscreen);
+
+    if (!nResult)
+        return nResult;
 
     nOutputWidth = *reinterpret_cast<int*>(pThis + nOffsetSizeX);
     nOutputHeight = *reinterpret_cast<int*>(pThis + nOffsetSizeY);
