@@ -2,6 +2,7 @@ module;
 
 #include <common.hxx>
 #include <d3d8to9/d3dx9.hpp>
+#include "fullscreen_pass.h"
 #include <d3d8to9/embedded_d3dx9.hpp>
 #include <string>
 
@@ -24,14 +25,16 @@ import logging;
 //
 // A preset change is picked up on the next frame: the shader is rebuilt, the copy target is kept.
 
-// UD3DRenderDevice, D3DDrv.dll: +0x66C IDirect3DDevice8*.
-static constexpr auto nOffsetDevice = 0x66C;
-
 struct ScreenVertex
 {
     float x, y, z, rhw, u, v;
 };
 
+static std::atomic<int> nTemperature = 0;
+static std::atomic<int> nContrast = 100;
+static std::atomic<int> nToneCurve = 0;
+static std::atomic<int> nGlowStrength = 0;
+static std::atomic<int> nGlowThreshold = 80;
 static std::atomic<int> nPreset = 0;
 
 // The preset that would not build, so it is not retried every frame. Another choice clears it.
@@ -85,8 +88,31 @@ static bool BuildShader(IDirect3DDevice9* pDev, int nWanted)
     ReleaseCom(pShader);
     nShaderPreset = 0;
 
-    const auto& preset = aPostFXPresets[nWanted - 1];
-    const auto sSource = std::string(szPostFXPrelude) + preset.szSource;
+    // Specialise away all glow taps when strength is zero. Keep the existing
+    // presets and grading in one pass so there is no second frame copy.
+    const int index = nWanted % (nPostFXPresets + 1);
+    const auto preset = index ? aPostFXPresets[index - 1] :
+        PostFXPreset{ "Comic light", "float4 main(float2 uv : TEXCOORD0) : COLOR { return float4(Frame(uv),1); }" };
+    auto sSource = std::string(szPostFXPrelude) + "\n#define main BaseColour\n" + preset.szSource;
+    if (nWanted > nPostFXPresets && nWanted < 2 * (nPostFXPresets + 1))
+        sSource += "\n#define EXTRA_GLOW 1\n";
+    sSource += R"(
+#undef main
+float4 grade : register(c1);
+float4 cutoff : register(c2);
+float4 main(float2 uv : TEXCOORD0) : COLOR
+{
+    float4 base = BaseColour(uv);
+    float3 c = base.rgb;
+    float3 range = c * (1.0 - c);
+    c += range * (grade.x * float3(1,0,-1) + grade.y * (c - .5) + grade.z);
+#ifdef EXTRA_GLOW
+    float3 halo = Glow(uv, cutoff.x, 10.0);
+    c += (1.0 - c) * halo * grade.w * smoothstep(.08, .45, Luma(c));
+#endif
+    return float4(saturate(c), base.a);
+}
+)";
 
     ID3DXBuffer* pCode = nullptr;
     ID3DXBuffer* pError = nullptr;
@@ -168,6 +194,9 @@ static void DrawQuad(IDirect3DDevice9* pDev)
         static_cast<float>(nWidth), static_cast<float>(nHeight) };
     pDev->SetPixelShaderConstantF(0, aPixel, 1);
 
+    const float grade[8]{ nTemperature.load() * .01f, (nContrast.load() - 100) * .04f,
+        nToneCurve.load() * .01f, nGlowStrength.load() * .01f, nGlowThreshold.load() * .01f };
+    pDev->SetPixelShaderConstantF(1, grade, 2);
     pDev->SetTexture(0, pCopy);
     pDev->SetVertexShader(nullptr);
     pDev->SetPixelShader(pShader);
@@ -194,7 +223,11 @@ static void DrawQuad(IDirect3DDevice9* pDev)
 // Called by display inside its UD3DRenderDevice::Present hook, after PresentCRTGamma.
 export void PresentPostFX(uint8_t* pRenderDevice)
 {
-    const auto nWanted = std::clamp(nPreset.load(), 0, nPostFXPresets);
+    auto nWanted = std::clamp(nPreset.load(), 0, nPostFXPresets);
+    if (nGlowStrength > 0)
+        nWanted += nPostFXPresets + 1;
+    else if (!nWanted && (nTemperature != 0 || nContrast != 100 || nToneCurve != 0))
+        nWanted = 2 * (nPostFXPresets + 1);
 
     if (nWanted == 0)
     {
@@ -209,67 +242,21 @@ export void PresentPostFX(uint8_t* pRenderDevice)
     if (nWanted == nFailedPreset || !pRenderDevice)
         return;
 
-    auto pWrapper = *reinterpret_cast<IUnknown**>(pRenderDevice + nOffsetDevice);
-    if (!pWrapper)
-        return;
-
-    IDirect3DDevice9* pDev = nullptr;
-    if (FAILED(pWrapper->QueryInterface(__uuidof(IDirect3DDevice9), reinterpret_cast<void**>(&pDev))) || !pDev)
+    fullscreen::Frame frame;
+    if (!frame.Open(pRenderDevice, []()
     {
         if (!std::exchange(bNoDX9Logged, true))
             LogWarn("Shader: the presets need Direct3D 9, set DirectXVersion to 1; the pass is off");
-
-        return;
-    }
-
-    // The wrapper holds the reference the device lives on, this one only proved the path.
-    pDev->Release();
-
-    IDirect3DSurface9* pBack = nullptr;
-    D3DSURFACE_DESC back{};
-
-    if (FAILED(pDev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &pBack)) || !pBack)
+    }))
         return;
 
-    if (FAILED(pBack->GetDesc(&back))
-        || ((pDev != pDevice || back.Width != nWidth || back.Height != nHeight) && !BuildTargets(pDev, back, nWanted))
+    auto pDev = frame.device.ptr;
+    const auto& back = frame.desc;
+    if (((pDev != pDevice || back.Width != nWidth || back.Height != nHeight) && !BuildTargets(pDev, back, nWanted))
         || (nShaderPreset != nWanted && !BuildShader(pDev, nWanted)))
-    {
-        pBack->Release();
         return;
-    }
 
-    pStateBlock->Capture();
-
-    IDirect3DSurface9* pOldTarget = nullptr;
-    IDirect3DSurface9* pOldDepth = nullptr;
-    pDev->GetRenderTarget(0, &pOldTarget);
-    pDev->GetDepthStencilSurface(&pOldDepth);
-
-    // StretchRect resolves a multisampled back buffer on the way into the copy, so the pass reads a
-    // plain texture whatever MSAA is set to.
-    if (SUCCEEDED(pDev->StretchRect(pBack, nullptr, pCopySurface, nullptr, D3DTEXF_NONE))
-        && SUCCEEDED(pDev->SetRenderTarget(0, pBack)))
-    {
-        pDev->SetDepthStencilSurface(nullptr);
-
-        if (SUCCEEDED(pDev->BeginScene()))
-        {
-            DrawQuad(pDev);
-            pDev->EndScene();
-        }
-    }
-
-    if (pOldTarget)
-        pDev->SetRenderTarget(0, pOldTarget);
-
-    pDev->SetDepthStencilSurface(pOldDepth);
-
-    ReleaseCom(pOldDepth);
-    ReleaseCom(pOldTarget);
-
-    pStateBlock->Apply();
-    pBack->Release();
+    fullscreen::Run(pDev, frame.back.ptr, pCopySurface, pStateBlock, DrawQuad);
 }
 
 class PostFX
@@ -277,7 +264,12 @@ class PostFX
 public:
     PostFX()
     {
-        MongooseFix::onInitEvent() += []() { BindInt(nPreset, PREF_SHADER); };
+        MongooseFix::onInitEvent() += []() { BindInt(nTemperature, PREF_TEMPERATURE);
+            BindInt(nContrast, PREF_CONTRAST);
+            BindInt(nToneCurve, PREF_TONECURVE);
+            BindInt(nGlowStrength, PREF_GLOWSTRENGTH);
+            BindInt(nGlowThreshold, PREF_GLOWTHRESHOLD);
+            BindInt(nPreset, PREF_SHADER); };
         MongooseFix::onShutdownEvent() += []() { ReleasePostFX(); };
     }
 } PostFX;

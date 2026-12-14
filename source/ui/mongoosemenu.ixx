@@ -4,11 +4,15 @@ module;
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
+#include <graphics/profiles.h>
+#include <d3d8to9/hd_textures.hpp>
 
 export module mongoosemenu;
 
 import common;
+import settings;
 import display;
+import texturepack;
 
 // An in game page for the ini, drawn with the engine's own text and box primitives.
 //
@@ -67,6 +71,9 @@ struct FColour { uint8_t B, G, R, A; };
 
 static constexpr FColour White{ 255, 255, 255, 255 };
 static constexpr FColour Black{ 0, 0, 0, 255 };
+static constexpr FColour Ivory{ 223, 242, 250, 255 };
+static constexpr FColour Gold{ 68, 187, 255, 255 };
+static constexpr FColour Navy{ 83, 54, 33, 255 };
 static constexpr FColour Grey{ 127, 127, 127, 255 };
 
 using FNameCtor_t = void(__thiscall*)(void*, const char*, int, bool);
@@ -277,7 +284,7 @@ static const char* ActivePageName(void* pRoot)
 
 // Settings
 
-enum class Kind { Toggle, Choice, Number, Scale };
+enum class Kind { Toggle, Choice, Number, Scale, Gallery };
 
 // Declared here: the page pointer, its list and the swallowed keys all key off it.
 static bool bPageOpen = false;
@@ -375,12 +382,18 @@ static constexpr Choice aScalingFilter[]{ { 0, "Point" }, { 1, "Bilinear" } };
 static constexpr Choice aMaxFrameRate[]{ { 0, "Unlocked" }, { 1, "Monitor" }, { 30, "30" }, { 60, "60" },
     { 72, "72" }, { 90, "90" }, { 120, "120" }, { 144, "144" }, { 165, "165" }, { 240, "240" }, { 360, "360" } };
 static constexpr Choice aDirectX[]{ { 0, "DirectX 8" }, { 1, "DirectX 9" } };
+static constexpr Choice aProfiles[]{
+    { 0, graphics_profile::presets[0].name }, { 1, graphics_profile::presets[1].name },
+    { 2, graphics_profile::presets[2].name }, { 3, graphics_profile::presets[3].name },
+    { 4, graphics_profile::presets[4].name }, { 5, graphics_profile::presets[5].name }
+};
+static constexpr Choice aTextureMax[]{ { 0, "Auto" }, { 2048, "2048" }, { 4096, "4096" } };
 static constexpr Choice aAniso[]{ { 0, "Off" }, { 2, "2x" }, { 4, "4x" }, { 8, "8x" }, { 16, "16x" } };
 static constexpr Choice aMSAA[]{ { 0, "Off" }, { 2, "2x" }, { 4, "4x" }, { 8, "8x" } };
 // Same order as aPostFXPresets in graphics/postfx_shaders.h: the ini stores the number.
 static constexpr Choice aShader[]{ { 0, "Off" }, { 1, "Sharpen" }, { 2, "Vivid" }, { 3, "Comic Ink" }, { 4, "Bloom" },
-    { 5, "Cinematic" }, { 6, "Noir" }, { 7, "Remaster" } };
-static constexpr Choice aTexturePack[]{ { 0, "Classic" }, { 1, "AI Upscaled" } };
+    { 5, "Cinematic" }, { 6, "Noir" }, { 7, "Remaster" }, { 8, "Soft Ink" } };
+static constexpr Choice aTexturePack[]{ { 0, "Classic" }, { 1, "AI Upscaling" }, { 2, "AI Generated" } };
 static constexpr Choice aCutscenes[]{ { 0, "Classic" }, { 1, "AI Upscaled" } };
 static constexpr Choice aLayout[]{ { 0, "Classic Halo" }, { 1, "Goofy Halo" }, { 2, "Classic XIII" }, { 3, "Goofy XIII" } };
 
@@ -395,17 +408,26 @@ static Setting aSettings[]
     { "Display", "ScalingFilter", "Scaling Filter", Kind::Choice, CHOICE(aScalingFilter), 0, 0, 0, 0, 1, 1 },
     { "Display", "VSync", "V-Sync", Kind::Toggle, nullptr, 0, 0, 1, 1, 0, 1, 1 },
     { "Display", "MaxFrameRate", "Max Frame Rate", Kind::Choice, CHOICE(aMaxFrameRate), 0, 0, 0, 0, 1, 1 },
+    { "Graphics", "GraphicsProfile", "Graphics Profile", Kind::Choice, CHOICE(aProfiles), 0, 0, 0, 0, 0, 0 },
     { "Graphics", "DirectXVersion", "DirectX Version", Kind::Choice, CHOICE(aDirectX), 0, 0, 0, 0, 1, 1 },
     { "Graphics", "AnisotropicFiltering", "Anisotropic Filtering", Kind::Choice, CHOICE(aAniso), 0, 0, 0, 0, 16, 16 },
     { "Graphics", "MSAA", "MSAA", Kind::Choice, CHOICE(aMSAA), 0, 0, 0, 0, 0, 0 },
     { "Graphics", "CRTGamma", "CRT Gamma", Kind::Toggle, nullptr, 0, 0, 1, 1, 0, 0, 0 },
     { "Graphics", "Shader", "Shader", Kind::Choice, CHOICE(aShader), 0, 0, 0, 0, 0, 0 },
+    { "Graphics", "TextureMax", "Generated Detail", Kind::Choice, CHOICE(aTextureMax), 0, 0, 0, 0, 0, 0 },
     { "Graphics", "TexturePack", "Texture Pack", Kind::Choice, CHOICE(aTexturePack), 0, 0, 0, 0, 1, 1 },
+    { "Graphics", "ProfileBackground", "Profile Background", Kind::Gallery, nullptr, 0, 0, 999, 1, 0, 0, 0 },
     { "Graphics", "Cutscenes", "Cutscenes", Kind::Choice, CHOICE(aCutscenes), 0, 0, 0, 0, 1, 1 },
+    { "Lighting", "Temperature", "Temperature", Kind::Number, nullptr, 0, -20, 20, 5, 0, 0, 0 },
+    { "Lighting", "Contrast", "Contrast", Kind::Number, nullptr, 0, 80, 120, 5, 0, 100, 100 },
+    { "Lighting", "ToneCurve", "Midtones", Kind::Number, nullptr, 0, -20, 20, 5, 0, 0, 0 },
+    { "Lighting", "GlowStrength", "Bloom Strength", Kind::Number, nullptr, 0, 0, 100, 5, 0, 0, 0 },
+    { "Lighting", "GlowThreshold", "Bloom Threshold", Kind::Number, nullptr, 0, 50, 95, 5, 0, 80, 80 },
     { "Gameplay", "MouseLookSensitivity", "Mouse Look Sensitivity", Kind::Number, nullptr, 0, 0.1f, 20.0f, 0.1f, 2, 3.0f, 3.0f },
     { "Gameplay", "MouseSmoothing", "Mouse Smoothing", Kind::Toggle, nullptr, 0, 0, 1, 1, 0, 0, 0 },
     { "FieldOfView", "FieldOfView", "Field of View", Kind::Number, nullptr, 0, 45.0f, 145.0f, 1.0f, 2, 91.31f, 91.31f },
     { "FieldOfView", "HudScaling", "HUD Scaling", Kind::Toggle, nullptr, 0, 0, 1, 1, 0, 1, 1 },
+    { "FieldOfView", "HudSize", "HUD Size", Kind::Number, nullptr, 0, 50, 100, 5, 0, 80, 80 },
     { "Controller", "ControllerLookSensitivity", "Controller Look Sensitivity", Kind::Number, nullptr, 0, 0.1f, 20.0f, 0.1f, 2, 2.5f, 2.5f },
     { "Controller", "Vibration", "Vibration", Kind::Toggle, nullptr, 0, 0, 1, 1, 0, 1, 1 },
     { "Controller", "Layout", "Controller Layout", Kind::Choice, CHOICE(aLayout), 0, 0, 0, 0, 0, 0 },
@@ -420,6 +442,9 @@ static constexpr auto nRowCount = static_cast<int>(std::size(aSettings));
 static std::string FormatValue(const Setting& s)
 {
     char szText[64]{};
+
+    if (s.eKind == Kind::Gallery)
+        return GalleryTitle(static_cast<int>(s.fValue));
 
     if (s.eKind == Kind::Toggle)
         return s.fValue != 0.0f ? "On" : "Off";
@@ -499,8 +524,35 @@ static void Step(Setting& s, int nDirection)
 
     s.bChanged = true;
 
-    // The texture pack is a search path the engine reads at startup, so it is next launch's too.
-    if (std::strcmp(s.szKey, "DirectXVersion") == 0 || std::strcmp(s.szKey, "TexturePack") == 0)
+    const std::string_view key = s.szKey;
+    if (key == graphics_profile::key && s.fValue > 0)
+    {
+        const auto& preset = graphics_profile::presets[static_cast<int>(s.fValue)];
+        for (auto& row : aSettings)
+        {
+            const int field = graphics_profile::field(row.szKey);
+            if (field < 0)
+                continue;
+            const float next = static_cast<float>(preset.values[field]);
+            row.fValue = next;
+            row.bChanged = true;
+        }
+    }
+    else if (graphics_profile::field(key) >= 0 || key == graphics_profile::key)
+    {
+        // Materialise every value when leaving an INI-only preset.
+        for (auto& row : aSettings)
+        {
+            if (row.szKey == graphics_profile::key)
+                row.fValue = 0;
+            if (row.szKey == graphics_profile::key || graphics_profile::field(row.szKey) >= 0)
+                row.bChanged = true;
+        }
+    }
+
+    if (s.eKind == Kind::Scale ||
+        std::strcmp(s.szKey, "DirectXVersion") == 0 ||
+        (std::strcmp(s.szKey, "TexturePack") == 0 && (fWas == 0 || s.fValue == 0 || !CanSwitchOverlays())))
         bRestartNotice = true;
 }
 
@@ -514,10 +566,18 @@ static std::filesystem::path IniPath()
 static void LoadValues()
 {
     CIniReader ini("");
+    const auto profile = graphics_profile::parse(ini.ReadString("Graphics", graphics_profile::key, "0"));
+    const auto graphics = graphics_profile::read(ini, profile);
 
     for (auto& s : aSettings)
     {
-        s.fValue = ini.ReadFloat(s.szSection, s.szKey, s.fDefault);
+        const int field = graphics_profile::field(s.szKey);
+        if (s.szKey == graphics_profile::key)
+            s.fValue = static_cast<float>(profile);
+        else if (field >= 0)
+            s.fValue = static_cast<float>(graphics[field]);
+        else
+            s.fValue = ini.ReadFloat(s.szSection, s.szKey, s.fDefault);
         s.bChanged = false;
 
         if (s.eKind == Kind::Scale)
@@ -811,6 +871,9 @@ static void Measure(void* pCanvas, const char* szText, float& fW, float& fH)
     auto pCurY = reinterpret_cast<float*>(static_cast<uint8_t*>(pCanvas) + nOffsetCurY);
     const auto fSavedX = *pCurX;
     const auto fSavedY = *pCurY;
+    // WrappedPrint includes the previous menu cursor in the measured line width.
+    *pCurX = 0.0f;
+    *pCurY = 0.0f;
 
     int nW = 0;
     int nH = 0;
@@ -990,10 +1053,18 @@ static void BuildEntries()
 
     for (auto i = 0; i < nRowCount; i++)
     {
-        if (!szLast || std::strcmp(szLast, aSettings[i].szSection) != 0)
+        if (aSettings[i].eKind == Kind::Gallery && GalleryCount() == 0)
+            continue;
+        auto category = CategoryName(aSettings[i].szSection);
+        const std::string_view key = aSettings[i].szKey;
+        if (key == "TextureMax" || key == "TexturePack")
+            category = "Textures";
+        if (key == "ProfileBackground" || key == "Cutscenes")
+            category = "Artwork";
+        if (!szLast || std::strcmp(szLast, category) != 0)
         {
-            szLast = aSettings[i].szSection;
-            aEntries.push_back({ CategoryName(szLast), -1 });
+            szLast = category;
+            aEntries.push_back({ szLast, -1 });
         }
 
         aEntries.push_back({ nullptr, i });
@@ -1129,8 +1200,9 @@ static void Dim(void* pCanvas, void* pFocused, bool bWant)
 
 static void DrawPage(const Draw& d, float fMouseX, float fMouseY)
 {
-    Box(d, fPanelX, fPanelY, fPanelW, fPanelH);
-    Box(d, fTitleX, fTitleY, fTitleW, fTitleH);
+    Box(d, fPanelX + 4, fPanelY + 4, fPanelW, fPanelH, Navy);
+    Box(d, fPanelX, fPanelY, fPanelW, fPanelH, Ivory);
+    Box(d, fTitleX, fTitleY, fTitleW, fTitleH, Gold);
     Text(d, fTitleX + fTitleW * 0.5f, fTitleY + fTextInset, szButtonText, Black, true);
 
     const auto nEnd = LastVisible();
@@ -1142,7 +1214,8 @@ static void DrawPage(const Draw& d, float fMouseX, float fMouseY)
 
         if (entry.szHeader)
         {
-            Text(d, fHeaderX, fY + fTextInset, entry.szHeader, Black);
+            Box(d, fHeaderX, fY + 2, 536, 22, Navy);
+            Text(d, fHeaderX + 10, fY + fTextInset, entry.szHeader, White);
             continue;
         }
 
@@ -1159,29 +1232,65 @@ static void DrawPage(const Draw& d, float fMouseX, float fMouseY)
 
         const auto fRow = fY + fControlY;
 
-        Box(d, fLabelX, fRow, fLabelW, fControlH);
+        Box(d, fLabelX, fRow, fLabelW, fControlH, i == nFocus ? Gold : White);
         Text(d, fLabelTextX, fRow + fTextInset, s.szLabel, Black);
 
         if (s.eKind == Kind::Toggle)
         {
             const auto bOn = s.fValue != 0.0f;
 
-            Box(d, fOnX, fRow, fSmallW, fControlH, bOn ? White : Grey);
+            Box(d, fOnX, fRow, fSmallW, fControlH, bOn ? Gold : White);
             Text(d, fOnX + fSmallW * 0.5f, fRow + fTextInset, "On", Black, true);
 
-            Box(d, fOffX, fRow, fSmallW, fControlH, bOn ? Grey : White);
+            Box(d, fOffX, fRow, fSmallW, fControlH, bOn ? White : Gold);
             Text(d, fOffX + fSmallW * 0.5f, fRow + fTextInset, "Off", Black, true);
             continue;
         }
 
         Text(d, fArrowLeftX, fRow + fTextInset, "<", Black);
         Box(d, fValueX, fRow, fValueW, fControlH);
-        Text(d, fValueX + fValueW * 0.5f, fRow + fTextInset, FormatValue(s).c_str(), Black, true);
+        if (std::strcmp(s.szKey, "HudSize") == 0)
+        {
+            const auto x = fValueX + 10;
+            Tile(d, d.pFondNoir, x, fRow + 12, 104, 3, Black, nStyleNormal);
+            Box(d, x + 104 * (s.fValue - 50) / 50 - 3, fRow + 6, 6, 14, Grey);
+            Text(d, fValueX + 145, fRow + fTextInset, (FormatValue(s) + "%").c_str(), Black, true);
+        }
+        else
+            Text(d, fValueX + fValueW * 0.5f, fRow + fTextInset, FormatValue(s).c_str(), Black, true);
         Text(d, fArrowRightX, fRow + fTextInset, ">", Black);
     }
 
-    Text(d, 320.0f, fPanelY + fPanelH - 24.0f,
-        "Up and Down scroll, Left and Right change, Enter applies, Escape closes", Black, true);
+    // Keep profile browsing uninterrupted. Compare to the active startup snapshot
+    // so the reminder survives Apply, and disappears when changes are reverted.
+    bool restart = false;
+    for (const auto& row : aSettings)
+    {
+        const std::string_view key = row.szKey;
+        if ((key == "MSAA" && row.fValue != MongooseFixSettings.GetInt(PREF_MSAA)) ||
+            (key == "TextureMax" && row.fValue != MongooseFixSettings.GetInt(PREF_TEXTUREMAX)))
+            restart = true;
+    }
+    const int focused = aEntries[nFocus].nSetting;
+    const std::string_view key = focused >= 0 ? aSettings[focused].szKey : "";
+    const char* help = "Arrows change settings, Enter applies, Esc closes";
+    const char* benchmark = key == "GraphicsProfile" ? BenchmarkStatus() : nullptr;
+    if (key == "GraphicsProfile")
+        help = benchmark ? benchmark : "DX9: F10 in game, 6s warmup + 30s test";
+    if (key == "InternalResolutionX") help = "Higher scales cost GPU time. Restart required";
+    if (key == "DirectXVersion") help = "DX9 enables effects and HD. Restart required";
+    if (key == "MSAA") help = "High GPU cost. Restart. Try 2x first";
+    if (key == "TextureMax") help = "Generated only. 2K saves memory. Restart";
+    if (key == "TexturePack") help = "DX9 for HD. Restart for Classic";
+    if (key == "AnisotropicFiltering") help = "Sharper distant detail. 4x is economical";
+    if (key == "Shader" || key == "CRTGamma") help = "DX9 full screen pass. Off saves GPU time";
+    if (key == "HudSize") help = "Requires HUD Scaling. Minimum is native size";
+    if (focused >= 0 && std::string_view(aSettings[focused].szSection) == "Lighting")
+        help = key.starts_with("Glow") ? "Extra DX9 glow. Strength 0 saves GPU time" : "DX9 colour pass. Neutral costs no extra pass";
+    const auto hint = restart && (!benchmark || bDirty)
+        ? (bDirty ? "Enter to apply, then restart for MSAA or detail" : "Restart to update MSAA or texture detail")
+        : help;
+    Text(d, 320.0f, fPanelY + fPanelH - 24.0f, hint, Black, true);
 }
 
 static void DrawNotice(const Draw& d)
@@ -1192,8 +1301,8 @@ static void DrawNotice(const Draw& d)
     static constexpr auto fNoticeH = 76.0f;
 
     Box(d, fNoticeX, fNoticeY, fNoticeW, fNoticeH);
-    Text(d, fNoticeX + fNoticeW * 0.5f, fNoticeY + 14.0f, "This setting requires a restart", Black, true);
-    Text(d, fNoticeX + fNoticeW * 0.5f, fNoticeY + 44.0f, "Press any key", Grey, true);
+    Text(d, fNoticeX + fNoticeW * 0.5f, fNoticeY + 14.0f, "Apply with Enter, then restart", Black, true);
+    Text(d, fNoticeX + fNoticeW * 0.5f, fNoticeY + 44.0f, "Press any key to return", Grey, true);
 }
 
 // The interface draws its cursor before this page, so it would sit under the panel. The quad the
@@ -1272,6 +1381,24 @@ static void DrawCursor(const Draw& d, float fMouseX, float fMouseY)
     bReplayingCursor = false;
 }
 
+static Draw lastDraw{};
+#include "gallery.inl"
+
+static Setting* pDrag = nullptr;
+
+static void DragHud(const Draw& d, float x)
+{
+    const auto bar = Authored(d, fValueX + 10, 0, 104, 3);
+    if (bar.fW <= 0)
+        return;
+    const auto value = 50.0f + 5.0f * std::round(10.0f * std::clamp((x - bar.fX) / bar.fW, 0.0f, 1.0f));
+    if (value != pDrag->fValue)
+    {
+        pDrag->fValue = value;
+        pDrag->bChanged = bDirty = true;
+    }
+}
+
 static bool ClickPage(const Draw& d, float fX, float fY)
 {
 
@@ -1290,6 +1417,18 @@ static bool ClickPage(const Draw& d, float fX, float fY)
         nFocus = i;
 
         auto& s = aSettings[entry.nSetting];
+        if (s.eKind == Kind::Gallery)
+        {
+            OpenGallery(s, false);
+            return true;
+        }
+        if (std::strcmp(s.szKey, "HudSize") == 0 &&
+            Inside(Authored(d, fValueX, fRow + fControlY, 124, fControlH), fX, fY))
+        {
+            pDrag = &s;
+            DragHud(d, fX);
+            return true;
+        }
         const auto nDirection = ClickDirection(d, s, fRow, fX, fY);
 
         if (nDirection == 0)
@@ -1357,7 +1496,6 @@ static void PlaySound(void* pCanvas, const char* szName)
 // Frame entry points
 
 // What the last frame saw, so a key event hit tests the same geometry.
-static Draw lastDraw{};
 static Rect lastButton{};
 // Both the Options page and the pause menu carry the caption. The pause menu is a plain vertical
 // list, not a grid, so Down reaches the caption only off its genuine bottom.
@@ -1424,6 +1562,7 @@ export void MongooseMenuDraw(void* pCanvas)
         return;
 
     lastDraw = d;
+    onProfile = GalleryCount() > 0 && std::strcmp(szPage, "XIIIMenuSelectProfile") == 0;
     bOnPause = std::strcmp(szPage, "XIIIMenuInGame") == 0;
     bOnHost = bOnPause || std::strcmp(szPage, "XIIIMenuOptions") == 0;
 
@@ -1455,7 +1594,10 @@ export void MongooseMenuDraw(void* pCanvas)
 
     if (bPageOpen)
     {
-        DrawPage(d, fMouseX, fMouseY);
+        if (galleryRow)
+            DrawGallery(d, fMouseX, fMouseY);
+        else
+            DrawPage(d, fMouseX, fMouseY);
 
         if (bRestartNotice)
             DrawNotice(d);
@@ -1469,12 +1611,24 @@ export void MongooseMenuDraw(void* pCanvas)
     // The profile page leaves the left of its bar empty, so the build name goes there.
     if (std::strcmp(szPage, "XIIIMenuSelectProfile") == 0)
     {
+        if (onProfile)
+        {
+            const bool hot = Inside(Authored(d, 242, 445, 156, 26), fMouseX, fMouseY);
+            Box(d, 242, 445, 156, 26, hot ? Grey : White);
+            Text(d, 320, 450, "Background [B]", Black, true);
+        }
         Text(d, bar.fX / d.fRatioX, (bar.fY + bar.fH * 0.25f) / d.fRatioY, szWatermark, Grey);
         return;
     }
 
     if (!bOnHost)
         return;
+
+    // The in-game pause window leaves the top comic strip free. Use the full
+    // viewport width, including the wings outside the centered 4:3 canvas.
+    if (bOnPause && GalleryCount() && fScreenW > 0 && fScreenH > 0)
+        GalleryPreview(PauseBanner, 0, 0, 1, (116.0f*d.fRatioY + d.fPillarY)/fScreenH,
+            bPadInput ? -1.0f : fMouseX/fScreenW, fMouseY/fScreenH);
 
     lastButton = ButtonRect(pCanvas);
 
@@ -1554,6 +1708,8 @@ static bool HandleKey(void* pCanvas, int nKey, int nAction, float fDelta)
 
     auto pRoot = pCanvas ? RootWindow(pCanvas) : nullptr;
 
+    if (nKey == 1 && nAction != nHold)
+        pDrag = nullptr;
     if (bPageOpen && IsMouseAxis(nKey))
     {
         const auto fSign = nKey == nMouseAxisX ? fSignX : fSignY;
@@ -1563,6 +1719,8 @@ static bool HandleKey(void* pCanvas, int nKey, int nAction, float fDelta)
         if (fOwn >= 0.0f && fSign != 0.0f)
             fOwn = std::clamp(fOwn + fDelta * fSign, 0.0f, (std::max)(fLimit - 1.0f, 0.0f));
 
+        if (pDrag && fOwnX >= 0)
+            DragHud(lastDraw, fOwnX);
         return true;
     }
 
@@ -1571,6 +1729,12 @@ static bool HandleKey(void* pCanvas, int nKey, int nAction, float fDelta)
         if (!bPageOpen)
             return false;
 
+        if (galleryRow)
+        {
+            if (nKey == nWheelUp || nKey == nWheelDown)
+                return GalleryKey(nKey == nWheelUp ? 0x21 : 0x22, 0, 0);
+            return nKey == 1 || nKey == 0x0D || nKey == 0x1B || nKey == 0x08;
+        }
         if (bRestartNotice)
             return true;
 
@@ -1592,6 +1756,18 @@ static bool HandleKey(void* pCanvas, int nKey, int nAction, float fDelta)
     const auto fCanvasX = fMouseX - lastDraw.fPillarX;
     const auto fCanvasY = fMouseY - lastDraw.fPillarY;
 
+    if (galleryRow)
+        return GalleryKey(nKey, fMouseX, fMouseY);
+    if (!bPageOpen && onProfile && (nKey == 0x42 ||
+        (nKey == 1 && Inside(Authored(lastDraw, 242, 445, 156, 26), fMouseX, fMouseY))))
+    {
+        LoadValues();
+        ReadMouse(pRoot, fOwnX, fOwnY);
+        for (auto& row : aSettings)
+            if (row.eKind == Kind::Gallery)
+                OpenGallery(row, true);
+        return true;
+    }
     if (!bPageOpen)
     {
         // Options control order: 0 is the parental lock across the top, 1 to 3 the row under it,
@@ -1663,6 +1839,7 @@ static bool HandleKey(void* pCanvas, int nKey, int nAction, float fDelta)
         bDirty = false;
         LoadValues();
         PlaySound(pCanvas, szSoundCancel);
+        pDrag = nullptr;
         bPageOpen = false;
         return true;
     case 0x26:
@@ -1678,6 +1855,11 @@ static bool HandleKey(void* pCanvas, int nKey, int nAction, float fDelta)
         if (!aEntries[nFocus].szHeader)
         {
             auto& s = aSettings[aEntries[nFocus].nSetting];
+            if (s.eKind == Kind::Gallery)
+            {
+                OpenGallery(s, false);
+                return true;
+            }
             Step(s, nKey == 0x25 ? -1 : 1);
             PlaySound(pCanvas, szSoundCursor);
             bDirty = true;

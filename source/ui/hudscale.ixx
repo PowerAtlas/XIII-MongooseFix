@@ -917,16 +917,17 @@ static void __fastcall HudPostRender(uint8_t* pHud, void*, uint8_t* pCanvas)
         return;
     }
 
-    const auto fScale = fClipY / fAuthoredHeight;
+    const auto fScale = (std::max)(1.0f, fClipY / fAuthoredHeight *
+        (MongooseFixSettings.GetInt(PREF_HUDSIZE) * 0.01f));
 
     const auto fClipX = *reinterpret_cast<float*>(pCanvas + nOffsetClipX);
     const auto nSizeX = *reinterpret_cast<int32_t*>(pCanvas + nOffsetSizeX);
     const auto nSizeY = *reinterpret_cast<int32_t*>(pCanvas + nOffsetSizeY);
 
     *reinterpret_cast<float*>(pCanvas + nOffsetClipX) = fClipX / fScale;
-    *reinterpret_cast<float*>(pCanvas + nOffsetClipY) = fAuthoredHeight;
+    *reinterpret_cast<float*>(pCanvas + nOffsetClipY) = fClipY / fScale;
     *reinterpret_cast<int32_t*>(pCanvas + nOffsetSizeX) = static_cast<int32_t>(nSizeX / fScale);
-    *reinterpret_cast<int32_t*>(pCanvas + nOffsetSizeY) = static_cast<int32_t>(fAuthoredHeight);
+    *reinterpret_cast<int32_t*>(pCanvas + nOffsetSizeY) = static_cast<int32_t>(nSizeY / fScale);
 
     // The HUD sets no origin, so it inherits the interface's and execDrawTile adds it before
     // anything here sees the quad: the loading screen picture is a page wide tile in this pass, and

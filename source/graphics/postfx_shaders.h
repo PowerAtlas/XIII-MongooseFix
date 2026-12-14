@@ -184,6 +184,27 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     return float4(c, 1.0);
 }
 )" },
+
+    { "Soft Ink", R"(
+// Smooth stair steps along strong diagonal edges. Do not mix flat areas
+// or blur across a straight black contour. Radius is in output pixels.
+float4 main(float2 uv : TEXCOORD0) : COLOR
+{
+    float2 d = px.xy * 0.75;
+    float3 c = Frame(uv);
+    float nw = Luma(Frame(uv - d));
+    float ne = Luma(Frame(uv + float2(d.x,-d.y)));
+    float sw = Luma(Frame(uv + float2(-d.x,d.y)));
+    float se = Luma(Frame(uv + d));
+    float2 grad = float2(ne + se - nw - sw, sw + se - nw - ne);
+    float peak = max(abs(grad.x),abs(grad.y));
+    float2 tangent = float2(-grad.y,grad.x) / max(peak,0.001);
+    float2 stepUV = px.xy * tangent * 0.85;
+    float3 along = (Frame(uv + stepUV) + Frame(uv - stepUV)) * 0.5;
+    float blend = smoothstep(0.06,0.35,peak) * smoothstep(0.05,0.45,min(abs(tangent.x),abs(tangent.y)));
+    return float4(lerp(c,along,0.60*blend),1.0);
+}
+)" },
 };
 
 static const int nPostFXPresets = static_cast<int>(sizeof(aPostFXPresets) / sizeof(aPostFXPresets[0]));

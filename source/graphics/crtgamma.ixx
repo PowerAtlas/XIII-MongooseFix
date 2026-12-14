@@ -2,6 +2,7 @@ module;
 
 #include <common.hxx>
 #include <d3d8to9/d3dx9.hpp>
+#include "fullscreen_pass.h"
 
 export module crtgamma;
 
@@ -37,9 +38,6 @@ import logging;
 //
 // Direct3D 8 has no shader model the curve fits in, so the pass needs DirectXVersion 1. d3d8to9
 // hands back its real device through QueryInterface and stock d3d8.dll refuses, which is the test.
-
-// UD3DRenderDevice, D3DDrv.dll: +0x66C IDirect3DDevice8*.
-static constexpr auto nOffsetDevice = 0x66C;
 
 // ps_2_0 reads one constant register per instruction, so everything an instruction needs shares a
 // register: c0 luma weights, c1 the smootherstep constants, c2 contrast, vibrance and 1.0.
@@ -222,65 +220,20 @@ export void PresentCRTGamma(uint8_t* pRenderDevice)
     if (!bEnabled.load() || bFailed || !pRenderDevice)
         return;
 
-    auto pWrapper = *reinterpret_cast<IUnknown**>(pRenderDevice + nOffsetDevice);
-    if (!pWrapper)
-        return;
-
-    IDirect3DDevice9* pDev = nullptr;
-    if (FAILED(pWrapper->QueryInterface(__uuidof(IDirect3DDevice9), reinterpret_cast<void**>(&pDev))) || !pDev)
+    fullscreen::Frame frame;
+    if (!frame.Open(pRenderDevice, []()
     {
         Fail("the Direct3D 8 renderer has no shader model this fits in, set DirectXVersion to 1");
-        return;
-    }
-
-    // The wrapper holds the reference the device lives on, this one only proved the path.
-    pDev->Release();
-
-    IDirect3DSurface9* pBack = nullptr;
-    D3DSURFACE_DESC back{};
-
-    if (FAILED(pDev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &pBack)) || !pBack)
+    }))
         return;
 
-    if (FAILED(pBack->GetDesc(&back))
-        || ((pDev != pDevice || back.Width != nWidth || back.Height != nHeight)
+    auto pDev = frame.device.ptr;
+    const auto& back = frame.desc;
+    if (((pDev != pDevice || back.Width != nWidth || back.Height != nHeight)
             && (ReleaseCRTGamma(), !Build(pDev, back))))
-    {
-        pBack->Release();
         return;
-    }
 
-    pStateBlock->Capture();
-
-    IDirect3DSurface9* pOldTarget = nullptr;
-    IDirect3DSurface9* pOldDepth = nullptr;
-    pDev->GetRenderTarget(0, &pOldTarget);
-    pDev->GetDepthStencilSurface(&pOldDepth);
-
-    // StretchRect resolves a multisampled back buffer on the way into the copy, so the pass reads a
-    // plain texture whatever MSAA is set to.
-    if (SUCCEEDED(pDev->StretchRect(pBack, nullptr, pCopySurface, nullptr, D3DTEXF_NONE))
-        && SUCCEEDED(pDev->SetRenderTarget(0, pBack)))
-    {
-        pDev->SetDepthStencilSurface(nullptr);
-
-        if (SUCCEEDED(pDev->BeginScene()))
-        {
-            DrawQuad(pDev);
-            pDev->EndScene();
-        }
-    }
-
-    if (pOldTarget)
-        pDev->SetRenderTarget(0, pOldTarget);
-
-    pDev->SetDepthStencilSurface(pOldDepth);
-
-    ReleaseCom(pOldDepth);
-    ReleaseCom(pOldTarget);
-
-    pStateBlock->Apply();
-    pBack->Release();
+    fullscreen::Run(pDev, frame.back.ptr, pCopySurface, pStateBlock, DrawQuad);
 }
 
 class CRTGamma

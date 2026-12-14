@@ -130,7 +130,7 @@ HRESULT STDMETHODCALLTYPE Direct3DTexture8::GetSurfaceLevel(UINT Level, IDirect3
 
 	// Written through the surface (render target, CopyRects): the content is no longer what was matched.
 	if (Level == 0)
-		Replacement = nullptr;
+		ResetReplacement();
 
 	return D3D_OK;
 }
@@ -142,7 +142,7 @@ HRESULT STDMETHODCALLTYPE Direct3DTexture8::LockRect(UINT Level, D3DLOCKED_RECT 
 	{
 		// Any write to level 0 makes the replacement stale; a whole-level write is looked up again on unlock.
 		if (SUCCEEDED(hr) && (Flags & D3DLOCK_READONLY) == 0)
-			Replacement = nullptr;
+			ResetReplacement();
 
 		const bool bWhole = SUCCEEDED(hr) && pLockedRect && pRect == nullptr && (Flags & D3DLOCK_READONLY) == 0;
 		pLockedBits = bWhole ? pLockedRect->pBits : nullptr;
@@ -156,7 +156,7 @@ HRESULT STDMETHODCALLTYPE Direct3DTexture8::UnlockRect(UINT Level)
 	// New content in level 0: look it up while the bits are still mapped.
 	if (Level == 0 && pLockedBits)
 	{
-		Replacement = HDTexturesOnUpload(ProxyInterface, pLockedBits, nLockedPitch);
+		ReplacementKey = HDTexturesOnUpload(ProxyInterface, pLockedBits, nLockedPitch);
 		pLockedBits = nullptr;
 	}
 
@@ -441,4 +441,11 @@ HRESULT STDMETHODCALLTYPE Direct3DVolumeTexture8::UnlockBox(UINT Level)
 HRESULT STDMETHODCALLTYPE Direct3DVolumeTexture8::AddDirtyBox(const D3DBOX *pDirtyBox)
 {
 	return ProxyInterface->AddDirtyBox(pDirtyBox);
+}
+
+HRESULT Direct3DTexture8::Bind(IDirect3DDevice9 *device, DWORD stage) const
+{
+	if (ReplacementKey)
+		return BindReplacement(device, stage, ReplacementKey, ProxyInterface);
+	return device->SetTexture(stage, ProxyInterface);
 }

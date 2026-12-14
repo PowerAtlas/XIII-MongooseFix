@@ -13,14 +13,12 @@ import common;
 import settings;
 import logging;
 
-// The "Texture Pack" setting: (0) the game's own textures, (1) the packages in <game>\TexturesAI, e.g.
-// an AI upscaled set. See texturepack_ini.h for the one ini line that does it.
-//
-// Nothing is redirected at run time. By the time the asi is loaded (WinDrv.dll pulls in dinput8) the
+// Generated packages take priority over upscaled packages, then stock.
+// A live DDS pack shares the AI packages and switches overlays at bind time. By the time the asi is loaded (WinDrv.dll pulls in dinput8) the
 // engine has read XIII.ini and already opened the packages its startup needs, so the choice is written
 // into the ini and is the next launch's, like the DirectX version.
 //
-// The line is brought in step with the setting three times, because the engine rewrites XIII.ini from
+// The path list is brought in step with the setting three times, because the engine rewrites XIII.ini from
 // the copy it read at startup whenever a game option changes:
 //   - at startup and whenever the fix's ini changes, so the menu toggle lands at once
 //   - when the game quits (exitfix kills the process, so this is called from there, not from detach)
@@ -48,6 +46,20 @@ export bool IsTexturePackInstalled()
     return !system.empty() && std::filesystem::is_directory(system.parent_path() / L"TexturesAI", ec);
 }
 
+static bool LiveInstalled()
+{
+    std::error_code ec;
+    return IsTexturePackInstalled() && MongooseFixSettings.GetInt(PREF_DIRECTXVERSION) == 1 &&
+        std::filesystem::is_regular_file(SystemDir().parent_path() / L"TexturesGenerated" / L"HD" / L"live.txt", ec);
+}
+
+static bool bLiveAtStartup = false;
+
+export bool CanSwitchOverlays()
+{
+    return bLiveAtStartup && LiveInstalled();
+}
+
 export void SyncTexturePack()
 {
     std::lock_guard lock(mSync);
@@ -56,8 +68,14 @@ export void SyncTexturePack()
     if (system.empty())
         return;
 
-    const auto bWanted = MongooseFixSettings.GetInt(PREF_TEXTUREPACK) != 0;
-    const auto bOn = bWanted && IsTexturePackInstalled();
+    const int choice = MongooseFixSettings.GetInt(PREF_TEXTUREPACK);
+    SelectBackground(MongooseFixSettings.GetInt(PREF_BACKGROUND));
+    std::error_code dirError;
+    const bool upscale = choice != 0 && IsTexturePackInstalled();
+    const bool live = LiveInstalled();
+    SetGeneratedEnabled(choice == 2);
+    const bool generated = choice == 2 && !live &&
+        std::filesystem::is_directory(system.parent_path() / L"TexturesGenerated", dirError);
     auto bChanged = false;
 
     for (const auto* szIni : { L"XIII.ini", L"Default.ini" })
@@ -68,7 +86,7 @@ export void SyncTexturePack()
         if (!std::filesystem::exists(path, ec))
             continue;
 
-        const auto nResult = texturepack::SetPathsLine(path, bOn);
+        const auto nResult = texturepack::SetPathsLine(path, upscale, generated);
 
         if (nResult < 0)
             LogWarn("Texture Pack: {} could not be updated", path.filename().string());
@@ -77,14 +95,15 @@ export void SyncTexturePack()
     }
 
     // One line per state, not one per sync.
-    const auto nState = bOn ? 1 : bWanted ? 2 : 0;
+    const int nState = choice * 4 + 2 * generated + upscale;
     if (std::exchange(nLastLogged, nState) != nState || bChanged)
     {
-        if (nState == 2)
-            LogInfo("Texture Pack: no TexturesAI folder next to TexturesPC, the game's own textures are used");
-        else
-            LogInfo("Texture Pack: {}{}", bOn ? "TexturesAI" : "the game's own textures",
-                bChanged ? ", from the next launch" : "");
+        if (live)
+            LogInfo("Generated overlay: {}", choice == 2 ? "on" : "off");
+        if (choice == 2 && !generated && !live)
+            LogWarn("Texture Pack: missing TexturesGenerated, falling back");
+        LogInfo("Texture Pack: {}{}TexturesPC{}", generated ? "TexturesGenerated > " : "",
+            upscale ? "TexturesAI > " : "", bChanged ? ", from the next launch" : "");
     }
 }
 
@@ -108,7 +127,17 @@ static void InitHDTextures()
     char szLog[8]{};
     const auto bLog = GetEnvironmentVariableA("MONGOOSE_HD_LOG", szLog, sizeof(szLog)) > 0 && szLog[0] == '1';
 
-    HDTexturesConfigure(bFolder ? folder.wstring() : std::wstring(), bLog, LogHD);
+    HDTexturesConfigure(bFolder ? folder.wstring() : std::wstring(), bLog, LogHD, MongooseFixSettings.GetInt(PREF_TEXTUREMAX));
+    if (!system.empty() && MongooseFixSettings.GetInt(PREF_DIRECTXVERSION) == 1)
+        ConfigureGallery(system.wstring());
+
+    bLiveAtStartup = bOn && LiveInstalled();
+    if (bLiveAtStartup || (!system.empty() && MongooseFixSettings.GetInt(PREF_TEXTUREPACK) == 2))
+    {
+        const auto generated = system.parent_path() / L"TexturesGenerated" / L"HD";
+        const auto count = IndexGenerated(generated.wstring());
+        LogInfo("Generated: {} DDS textures, loaded on first draw (DirectX 9)", count);
+    }
 
     if (bFolder)
         LogInfo("HD Textures: {} replacements in TexturesAI\\HD (DirectX 9 only)", HDTexturesIndexed());
@@ -119,7 +148,12 @@ class TexturePack
 public:
     TexturePack()
     {
-        MongooseFix::onInitEvent() += []() { ApplyAndWatch([]() { SyncTexturePack(); }); InitHDTextures(); };
+        MongooseFix::onInitEvent() += []() { ApplyAndWatch([]() {
+            SyncTexturePack();
+            BenchmarkSettings(MongooseFixSettings.GetInt(PREF_VSYNC) || MongooseFixSettings.GetInt(PREF_MAXFRAMERATE),
+                !MongooseFixSettings.GetInt(PREF_MSAA) && !MongooseFixSettings.GetInt(PREF_SHADER) &&
+                !MongooseFixSettings.GetInt(PREF_CRTGAMMA) && MongooseFixSettings.GetInt(PREF_TEXTUREMAX) != 4096);
+        }); InitHDTextures(); };
         MongooseFix::onShutdownEvent() += []() { SyncTexturePack(); };
     }
 } TexturePack;
