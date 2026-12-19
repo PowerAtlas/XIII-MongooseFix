@@ -124,7 +124,7 @@ constexpr int DocumentCount()
 inline constexpr int difficultyCount = 4;
 inline constexpr int secondHighest = difficultyCount - 2;
 inline constexpr int highest = difficultyCount - 1;
-inline constexpr const char* difficultyName[difficultyCount] = {"Arcade", "Normal", "Realistic", "Very Hard"};
+inline constexpr const char* difficultyName[difficultyCount] = {"Arcade", "Normal", "Realistic", "XXX"};
 
 // Maps with a pawn marked bBoss in the stock .unr (Cine2/Cine4/BaseSoldier).
 inline constexpr bool bossChapter[Campaign::count] = {

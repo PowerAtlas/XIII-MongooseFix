@@ -146,7 +146,7 @@ inline constexpr Trophy trophies[] = {
         [](const ProfileStore::Progress& p) { return Amount{p.finished ? 1u : 0u, 1}; }},
     {"d_hard", Tier::Silver, Category::Difficulty, "Hardened", "Complete every level on Realistic or higher.", -1, -1,
         [](const ProfileStore::Progress& p) { return Amount{static_cast<std::uint64_t>(LevelsAtLeast(p, secondHighest, false)), Campaign::count}; }},
-    {"d_max", Tier::Gold, Category::Difficulty, "Very Hard Indeed", "Complete every level on the highest difficulty.", -1, -1,
+    {"d_max", Tier::Gold, Category::Difficulty, "Triple X", "Complete every level on XXX.", -1, -1,
         [](const ProfileStore::Progress& p) { return Amount{static_cast<std::uint64_t>(LevelsAtLeast(p, highest, false)), Campaign::count}; }},
     // The regular gold without cheats (v2.4-KA-24).
     {"g_clean", Tier::Gold, Category::Mastery, "Certified Field Operative",
