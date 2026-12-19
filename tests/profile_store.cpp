@@ -106,7 +106,7 @@ int main()
         auto next=a.progress; next.chapters[2]|=Reached;
         assert(WriteProgress(save/"Alpha.pro", a, next));
         auto again=Read(save/"Alpha.pro");
-        assert(again.progress==next);
+        assert(again.progress==a.progress && a.progress.mark==1 && a.progress.has(2,Reached));
         auto text=Bytes(save/"Alpha.pro.mongoose2");
         assert(text.find("note later 3\n")!=std::string::npos && text.find("map future99 1\n")!=std::string::npos);
     }
