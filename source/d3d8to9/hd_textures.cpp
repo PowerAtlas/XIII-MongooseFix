@@ -373,6 +373,7 @@ void SelectCast(const char* map)
 static constexpr struct { uint64_t key, source; } generatedAliases[] = {
     {0x9E3B1C4F7F91B7C1ull, 0xF77888BA8C96F42Dull}, // videojones01A -> difficultyjones01A
     {0x4839C82CED98B23Eull, 0xDD54227D6831C644ull}, // videojones02A -> difficultyjones02A
+    {0x2E4A0CF5A8E5B444ull, 0x1AA1E2BC4E469F45ull}, // XIIIVignettes.Johansson -> storyline4image4
 };
 
 size_t IndexGenerated(const std::wstring &folder)
