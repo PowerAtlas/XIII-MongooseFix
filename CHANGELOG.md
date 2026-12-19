@@ -9,6 +9,7 @@
 - Redrew XIII on the Audio Options page as one figure with a floor shadow, and a new listening-room panel.
 - Slider and list arrows in the settings pages use the boxed comic arrows of the profile selection.
 - Skills: the description's second line stays in its box at any resolution.
+- Redrew Dr. Johansson with the XX tattoo; the same panel shows in the bank vignette and on Story page 4.
 - Video Options resolution now also applies with MSAA on (Direct3D 9 multisamples the render target).
 
 ## v2.3.3
