@@ -85,7 +85,7 @@ namespace Conditions {
 using P = const ProfileStore::Progress&;
 template <int C> Amount Level(P p) { return {LevelDone(p, C) ? 1u : 0u, 1}; }
 template <int C> Amount Boss(P p) { return {p.count("mask.boss") >> C & 1, 1}; }
-inline Amount Counter(P p, const char* key, std::uint64_t need) { return {std::min(p.count(key), need), need}; }
+inline Amount Counter(P p, const char* key, std::uint64_t need) { return {(std::min)(p.count(key), need), need}; }
 }
 
 #define MF_COUNTER(key, need) [](const ProfileStore::Progress& p) { return Conditions::Counter(p, key, need); }
@@ -118,15 +118,15 @@ inline constexpr Trophy trophies[] = {
     {"s_hostage", Tier::Bronze, Category::Stealth, "Human Shield", "Take 5 hostages.", -1, -1, MF_COUNTER("hostage", 5)},
     {"s_silent", Tier::Bronze, Category::Stealth, "Silent Night", "Defeat 15 enemies with silent weapons.", -1, -1, MF_COUNTER("kill.silent", 15)},
     {"s_ghost", Tier::Silver, Category::Stealth, "Ghost", "Complete 5 levels without raising the general alarm.", -1, -1,
-        [](const ProfileStore::Progress& p) { return Amount{std::min<std::uint64_t>(Bits(p.count("mask.noalarm")), 5), 5}; }},
+        [](const ProfileStore::Progress& p) { return Amount{(std::min<std::uint64_t>)(Bits(p.count("mask.noalarm")), 5), 5}; }},
     {"s_chain", Tier::Silver, Category::Stealth, "Chain of Command", "Knock out 5 enemies in a row without a kill or an alarm in between.", -1, -1, MF_COUNTER("streak.ko", 5)},
     // Documents, skills and Conspiracy: 3 bronze, 2 silver, 1 gold.
     {"c_first", Tier::Bronze, Category::Collection, "Paper Trail", "Find your first document.", -1, -1,
-        [](const ProfileStore::Progress& p) { return Amount{std::min<std::uint64_t>(PicksFound(p), 1), 1}; }},
+        [](const ProfileStore::Progress& p) { return Amount{(std::min<std::uint64_t>)(PicksFound(p), 1), 1}; }},
     {"c_skills4", Tier::Bronze, Category::Collection, "It's Coming Back", "Regain 4 different skills.", -1, -1,
-        [](const ProfileStore::Progress& p) { return Amount{std::min<std::uint64_t>(SkillsOwned(p), 4), 4}; }},
+        [](const ProfileStore::Progress& p) { return Amount{(std::min<std::uint64_t>)(SkillsOwned(p), 4), 4}; }},
     {"c_ten", Tier::Bronze, Category::Collection, "Field Notes", "Find 10 documents.", -1, -1,
-        [](const ProfileStore::Progress& p) { return Amount{std::min<std::uint64_t>(PicksFound(p), 10), 10}; }},
+        [](const ProfileStore::Progress& p) { return Amount{(std::min<std::uint64_t>)(PicksFound(p), 10), 10}; }},
     {"c_skills", Tier::Silver, Category::Collection, "Total Recall", "Regain every skill.", -1, -1,
         [](const ProfileStore::Progress& p) { return Amount{static_cast<std::uint64_t>(SkillsOwned(p)), SkillCount}; }},
     {"c_files", Tier::Silver, Category::Collection, "Conspiracy Files", "Collect every Conspiracy file.", -1, -1,

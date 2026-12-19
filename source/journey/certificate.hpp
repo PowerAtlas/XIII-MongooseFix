@@ -31,7 +31,7 @@ inline Facts Gather(const Progress& p)
     for (int c = 0; c < Campaign::count; ++c) {
         f.completed += p.has(c, ProfileStore::Completed);
         f.reached += p.has(c, ProfileStore::Reached);
-        f.hardest = std::max<int>(f.hardest, p.best[c].any);
+        f.hardest = (std::max<int>)(f.hardest, p.best[c].any);
     }
     f.found = PicksFound(p);
     f.documents = DocumentCount();
