@@ -46,6 +46,7 @@ struct Replay {
     int chapter = -1;        // -1: no replay save
     int difficulty = 0;
     bool clean = true;       // Allow Cheats stayed off since the level start
+    bool saved = false;      // the game wrote a checkpoint into <name>.pro.replay
     bool operator==(const Replay&) const = default;
 };
 
@@ -223,12 +224,14 @@ inline State ReadProgress(const fs::path& file, Progress& out)
             continue;
         }
         if (key == "replay") {
-            int difficulty = -1, clean = -1;
-            if (!(words >> map >> difficulty >> clean) || (words >> rest) || difficulty < 0 ||
+            int difficulty = -1, clean = -1, saved = 1;
+            if (!(words >> map >> difficulty >> clean) || difficulty < 0 ||
                 difficulty >= Journey::difficultyCount || (clean != 0 && clean != 1)) return State::Corrupt;
+            if ((words >> saved) && (words >> rest)) return State::Corrupt;
+            if (saved != 0 && saved != 1) return State::Corrupt;
             const int chapter = Campaign::chapter(map);
             if (chapter < 0 || map == "plage00") { p.extra.push_back(line); continue; }
-            p.replay = {chapter, difficulty, clean == 1};
+            p.replay = {chapter, difficulty, clean == 1, saved == 1};
             continue;
         }
         if (key == "finished") {
@@ -281,7 +284,8 @@ inline std::string FormatProgress(const Progress& p)
     if (p.plus) text += "plus 1\n";
     if (p.replay.chapter >= 0)
         text += std::string("replay ") + Campaign::maps[p.replay.chapter].name + " " +
-            std::to_string(p.replay.difficulty) + " " + std::to_string(p.replay.clean) + "\n";
+            std::to_string(p.replay.difficulty) + " " + std::to_string(p.replay.clean) + " " +
+            std::to_string(p.replay.saved) + "\n";
     if (p.mark >= 0) text += "mf1 " + std::to_string(p.mark) + "\n";
     if (p.finished) text += "finished " + std::to_string(p.finished) + "\n";
     for (auto& line : p.extra) text += line + "\n";
