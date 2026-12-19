@@ -7,6 +7,7 @@
 // keeps the gallery, the active profile (Save/Mongoose.last) and the native
 // continuation point intact.
 #include <windows.h>
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -31,6 +32,8 @@ enum Flag : std::uint8_t {
 
 struct Progress {
     std::array<std::uint8_t, Campaign::count> chapters{};
+    unsigned finished = 0;           // regular campaign completions (v2.4-KA-20)
+    int mark = -1;                   // MF1 high-water mark already taken over
     std::vector<std::string> extra;  // unknown MF2 lines, kept on rewrite
     bool has(int chapter, Flag f) const {
         return chapter >= 0 && chapter < Campaign::count && (chapters[chapter] & f);
@@ -101,8 +104,8 @@ inline std::string FormatGallery(const Campaign::Record& r)
         " " + std::to_string(r.fixed) + " " + std::to_string(r.follow) + "\n";
 }
 
-// MF2 is line based: "MF2", then "map <name> <flags>" per known chapter.
-// Lines with other keywords survive a rewrite unchanged.
+// MF2 is line based: "MF2", then "map <name> <flags>" per known chapter and
+// optional "finished <n>" and "mf1 <chapter>". Other lines survive a rewrite.
 inline State ReadProgress(const fs::path& file, Progress& out)
 {
     std::ifstream in(file, std::ios::binary);
@@ -124,6 +127,15 @@ inline State ReadProgress(const fs::path& file, Progress& out)
         std::string key, map, rest;
         unsigned flags = 0;
         words >> key;
+        if (key == "mf1") {
+            if (!(words >> p.mark) || (words >> rest) || p.mark < -1 || p.mark >= Campaign::count)
+                return State::Corrupt;
+            continue;
+        }
+        if (key == "finished") {
+            if (!(words >> p.finished) || (words >> rest) || p.finished > 65535) return State::Corrupt;
+            continue;
+        }
         if (key != "map") {
             if (line.size() > 512 || p.extra.size() >= 256) return State::Corrupt;
             p.extra.push_back(line);
@@ -151,16 +163,43 @@ inline std::string FormatProgress(const Progress& p)
     for (int i = 0; i < Campaign::count; ++i)
         if (p.chapters[i])
             text += std::string("map ") + Campaign::maps[i].name + " " + std::to_string(p.chapters[i]) + "\n";
+    if (p.mark >= 0) text += "mf1 " + std::to_string(p.mark) + "\n";
+    if (p.finished) text += "finished " + std::to_string(p.finished) + "\n";
     for (auto& line : p.extra) text += line + "\n";
     return text;
 }
 
+// Campaign transitions within one running session of one profile. `from` is
+// the chapter played before (-1 after a menu, a profile change or an unknown
+// map). Only the step to the next chapter proves a regular completion, so a
+// direct start or loading another save marks nothing but the visit. Flags are
+// only ever added: loading an older save never removes a proof (U96).
+inline bool Enter(Progress& p, int from, int to)
+{
+    if (to < 0 || to >= Campaign::count) return false;
+    const auto before = p;
+    p.chapters[to] |= Reached;
+    if (from >= 0 && to == from + 1) p.chapters[from] |= Reached | Completed;
+    return !(before == p);
+}
+
+// The end credits directly after the last chapter finish the campaign.
+inline bool Finish(Progress& p, int from)
+{
+    if (from != Campaign::count - 1) return false;
+    p.chapters[from] |= Reached | Completed;
+    if (p.finished < 65535) ++p.finished;
+    return true;
+}
+
 // Every chapter up to the MF1 high-water mark was entered, but nothing was
-// recorded about documents or skills found there (v2.4-KA-06).
+// recorded about documents or skills found there (v2.4-KA-06). Only the part
+// of the mark that v2.3 added since the last MF2 write counts: chapters that
+// v2.4 skipped itself (a direct start) stay hidden.
 inline bool TakeOver(Progress& p, const Campaign::Record& gallery)
 {
     bool changed = false;
-    for (int i = 0; i <= gallery.furthest && i < Campaign::count; ++i)
+    for (int i = p.mark + 1; i <= gallery.furthest && i < Campaign::count; ++i)
         if (!(p.chapters[i] & Reached)) {
             p.chapters[i] |= Reached | Unrecorded;
             changed = true;
@@ -205,8 +244,9 @@ inline bool WriteGallery(const fs::path& save, Profile& p, const Campaign::Recor
     return true;
 }
 
-inline bool WriteProgress(const fs::path& save, Profile& p, const Progress& next)
+inline bool WriteProgress(const fs::path& save, Profile& p, Progress next)
 {
+    if (p.galleryState == State::Ok) next.mark = (std::max)(next.mark, p.gallery.furthest);
     if (save.empty() || !Replace(ProgressFile(save), p.progressState, FormatProgress(next)))
         return false;
     p.progress = next;

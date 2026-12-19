@@ -7,6 +7,7 @@ fs::path saveDir, activeSave;
 ProfileStore::Profile companion;
 Campaign::Record progress;
 int liveChapter = -1;
+int sessionChapter = -1;  // last campaign chapter of this profile since a menu
 bool inCampaign = false;
 
 using ProfileStore::AtomicText;
@@ -16,12 +17,13 @@ bool StoreProgress(const Campaign::Record& r)
     return !activeSave.empty() && ProfileStore::WriteGallery(activeSave, companion, r);
 }
 
-// Visible chapters follow the MF2 record, which also covers v2.3's MF1 mark.
-bool StoreReached(int chapter)
+// Reached and completed chapters live in MF2 (v2.4-KA-16), which also takes
+// over v2.3's MF1 high-water mark.
+bool StoreChapter(int from, int to, bool credits)
 {
-    if (activeSave.empty() || companion.progress.has(chapter, ProfileStore::Reached)) return true;
+    if (activeSave.empty()) return true;
     auto next = companion.progress;
-    next.chapters[chapter] |= ProfileStore::Reached;
+    if (!(credits ? ProfileStore::Finish(next, from) : ProfileStore::Enter(next, from, to))) return true;
     return ProfileStore::WriteProgress(activeSave, companion, next);
 }
 
@@ -36,6 +38,7 @@ void UseSave(const fs::path& path)
     if (path == activeSave) return;
     activeSave = path;
     inCampaign = false;
+    sessionChapter = -1;
     companion = ProfileStore::Read(path);
     progress = companion.galleryState == ProfileStore::State::Ok ? companion.gallery : Campaign::Record{};
     selectedBackground.store(progress.selected());
@@ -82,9 +85,16 @@ void CampaignFrame(const char* map, const char* profile, bool selecting)
         auto file=FindSave(profile);
         if (!file.empty()) UseSave(file);
     }
-    if (selecting) { inCampaign=false; return; }
+    if (selecting) { inCampaign=false; sessionChapter=-1; return; }
     const int chapter=Campaign::chapter(map);
-    if (chapter<0) return;
+    if (chapter<0)
+    {
+        // Menus, multiplayer and other maps break the chain of chapters.
+        if (map && !_stricmp(map,"mapcredits") && !StoreChapter(sessionChapter,-1,true))
+            Log("Profile: cannot persist campaign completion");
+        if (map && *map) sessionChapter=-1;
+        return;
+    }
     liveChapter=chapter;
     Log("Gallery: map=%s chapter=%d",map,chapter);
     if (activeSave.empty()) return;
@@ -95,7 +105,8 @@ void CampaignFrame(const char* map, const char* profile, bool selecting)
         progress=next;
         selectedBackground.store(progress.selected());
     }
-    if (!StoreReached(chapter)) Log("Profile: cannot persist reached chapter %d",chapter);
+    if (!StoreChapter(sessionChapter,chapter,false)) Log("Profile: cannot persist chapter %d",chapter);
+    sessionChapter=chapter;
     if (!inCampaign)
         AtomicText(saveDir/L"Mongoose.last",activeSave.stem().string()+"\n");
     inCampaign=true;

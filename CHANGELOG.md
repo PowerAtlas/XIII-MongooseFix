@@ -3,6 +3,7 @@
 ## v2.4 — in development
 
 - Profiles: one shared reader for the gallery record (MF1, unchanged and still written for v2.3) and a new per-profile progress record (MF2, `<profile>.pro.mongoose2`). Chapters reached under v2.3 are taken over as visited with unknown collection state. Damaged records are kept as `.bad` instead of being overwritten, records from a later version stay read-only. Native saves are never written.
+- Chapters: MF2 records reaching and regular completion separately. Only the step from one chapter straight to the next completes it, the end credits after the last chapter count as a campaign completion. Menus, profile changes and direct starts break the chain. Loading an older save never removes a record. Chapters taken over from v2.3 count as reached, not as completed.
 
 ## v2.3.2 — Complete Edition
 
