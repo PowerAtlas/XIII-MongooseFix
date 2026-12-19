@@ -53,6 +53,8 @@ void PresentGallery(IDirect3DDevice9 *device);
 
 void CampaignFrame(const char* map, const char* profile, bool selecting);
 bool GalleryUnlocked(int id);
+int CurrentStoryChapter();
+bool ArchiveProfile(const std::string& name);
 int GallerySelected();
 bool GalleryFollow();
 bool GalleryChoose(bool follow, int fixed);

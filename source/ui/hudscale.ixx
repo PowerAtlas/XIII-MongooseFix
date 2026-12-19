@@ -840,6 +840,7 @@ static void __fastcall GuiPostRender(uint8_t* pMaster, void*, uint8_t* pCanvas)
     const auto saved = ClampToMenuBox(pCanvas, fScale);
 
     bBandDrawn = false;
+    MongooseStoryProgress(pCanvas);
 
     bGuiPass = true;
     shGuiPostRender.thiscall<void>(pMaster, pCanvas);

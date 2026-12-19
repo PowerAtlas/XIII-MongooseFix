@@ -103,6 +103,7 @@ void CampaignFrame(const char* map, const char* profile, bool selecting)
     inCampaign=true;
 }
 bool GalleryUnlocked(int id) { return progress.unlocked(id); }
+int CurrentStoryChapter() { return activeSave.empty() ? -1 : progress.current; }
 int GallerySelected() { return progress.selected(); }
 bool GalleryFollow() { return progress.follow; }
 bool GalleryChoose(bool follow,int fixed)
@@ -113,5 +114,37 @@ bool GalleryChoose(bool follow,int fixed)
     if (!StoreProgress(next)) return false;
     progress=next;
     selectedBackground.store(next.selected());
+    return true;
+}
+
+// Move both records out of the game's *.pro scan. A fresh directory per
+// operation prevents a later profile with the same name replacing a backup.
+bool ArchiveProfile(const std::string& name)
+{
+    if (saveDir.empty() || name.empty() || name.find_first_of("<>|:*?\"/\\") != name.npos)
+        return false;
+    const auto file = FindSave(name);
+    if (file.empty() || file != activeSave || inCampaign) return false;
+    auto companion = file;
+    companion += L".mongoose";
+    auto folder = saveDir / L"ProfileBackups";
+    std::error_code ec;
+    fs::create_directory(folder, ec);
+    if (ec || fs::is_symlink(folder, ec) || ec) return false;
+    folder /= std::to_wstring(GetTickCount64()) + L"-" + std::to_wstring(GetCurrentProcessId());
+    if (!fs::create_directory(folder, ec)) return false;
+    const auto saved = folder / file.filename();
+    const auto extra = folder / companion.filename();
+    const bool paired = fs::exists(companion, ec);
+    if (ec || (paired && (!fs::is_regular_file(companion, ec) ||
+                          !MoveFileW(companion.c_str(), extra.c_str())))) return false;
+    if (!MoveFileW(file.c_str(), saved.c_str()))
+    {
+        if (paired && !MoveFileW(extra.c_str(), companion.c_str()))
+            Log("Profile: companion remains in ProfileBackups");
+        return false;
+    }
+    UseSave({});
+    Log("Profile: archived selected profile, companion=%d", paired);
     return true;
 }
