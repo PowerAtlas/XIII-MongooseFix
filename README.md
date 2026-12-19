@@ -1,12 +1,53 @@
 # XIII · Mongoose Fix for the original PC game
 
-[Download a v2.3 pre-release](https://github.com/PowerAtlas/XIII-MongooseFix/releases) · [Changelog](CHANGELOG.md) · [Upstream project](https://github.com/TGP482/XIII-MongooseFix)
+## Recommended download · Complete Edition
 
-Play **XIII – Classic** at your desktop resolution with a readable HUD, a choice of DirectX 8 or 9, modern input and an adjustable frame cap. This is the PowerAtlas testing branch of TGP482’s Mongoose Fix for the 2003 game. The 2020 remake uses a different engine.
+[**Get v2.3.2 Complete for Windows or Linux**](https://github.com/PowerAtlas/XIII-MongooseFix/releases/tag/v2.3.2) · [Installation](#install-complete) · [Plugin only](#install-update-or-remove)
+
+For the original 2003 **XIII – Classic** on Steam. Complete includes the same Win32 plugin as the small ZIP plus both texture libraries, 76 enhanced models, campaign artwork, ammunition icons and native installers for Windows and Linux. It requires your own unmodified Steam installation. Original game archives, saves, replacement movies and SDL3 are excluded.
+
+![Classic and generated Plain Rock laundry and electrical textures, original at left within each pair](docs/screenshots/texture-comparison.png)
+
+*Plain Rock texture sheets. Each pair shows the Classic asset first, then the replacement shipped in Complete. These are texture previews before in-game lighting.*
+
+![Janet and La Mangouste with original and enhanced mesh density](docs/screenshots/mesh-comparison.png)
+
+*Model previews in matching poses. Janet goes from 990 to 1,890 triangles and La Mangouste from 984 to 1,884. Toggle Enhanced Models in Graphics to compare in game.*
+
+### Install Complete
+
+1. Close XIII and back up your installation and saves. Start from a clean Steam copy. If you have the small plugin ZIP installed, remove its three files first and restore any originals. Use the matching uninstaller for earlier content packs. The installer refuses conflicting mods.
+2. Download **every numbered part** of `XIII-MongooseFix-Complete-v2.3.2.7z` into one directory. Keep the filenames unchanged. Verify the downloads against SHA256SUMS. Open **.001** with 7-Zip and extract once outside the game directory. Allow roughly 30 GB free in addition to the downloads for extraction and installation.
+3. Open a terminal in the extracted **Complete** directory, beside `rc3.json`, `changes.bin` and `data`. Both installers are included. The separate installer downloads are identical copies and still require the extracted data.
+4. Replace the example path below with the folder containing Maps and system. Run the commands in order and stop if a check fails.
+
+**Windows PowerShell (x64)**
+
+```powershell
+$game = 'D:\SteamLibrary\steamapps\common\XIII - Classic'
+.\XIIIMongooseFix-Installer-Windows.exe $game inspect
+.\XIIIMongooseFix-Installer-Windows.exe $game install
+.\XIIIMongooseFix-Installer-Windows.exe $game check
+```
+
+**Linux and Steam Deck (x86-64)**
+
+```sh
+game="$HOME/.local/share/Steam/steamapps/common/XIII - Classic"
+chmod +x ./XIIIMongooseFix-Installer-Linux
+./XIIIMongooseFix-Installer-Linux "$game" inspect &&
+./XIIIMongooseFix-Installer-Linux "$game" install &&
+./XIIIMongooseFix-Installer-Linux "$game" check
+```
+
+Use the native Linux installer with Proton. Add `WINEDLLOVERRIDES="dinput8=n,b" %command%` to Steam launch options. Keep the extracted folder for removal. With XIII closed, repeat the install command with **undo** in place of **install**. The installer reverses the character patch and removes verified files. It backs up changed plugin settings. Do not interrupt installation or removal.
+
+**First launch** — Complete starts with DirectX 9, AI Generated, High, Soft Ink, a 2048 detail limit and MSAA off. Switch between Classic, AI Upscaling and AI Generated in **Mongoose Fix Settings**. Press **B** in profile selection for artwork.
+
 
 ![XIII Mongoose Fix](https://github.com/user-attachments/assets/7ac9050d-7654-48ea-9f21-1a66f37d4412)
 
-**Start here.** Install the Win32 ZIP, open **Options → Mongoose Fix Settings** and try **DirectX 9** with **Balanced**. For sharper comic edges, switch to **High** and compare the same scene. Both presets leave MSAA off and use the same texture limit.
+**Plugin-only alternative.** For a smaller install without artwork, install the Win32 ZIP, open **Options → Mongoose Fix Settings** and try **DirectX 9** with **Balanced**. For sharper comic edges, switch to **High** and compare the same scene. Both presets leave MSAA off and use the same texture limit.
 
 ![Actual settings screens showing Balanced and the independent 80 percent gameplay HUD](docs/screenshots/settings-guide.png)
 
@@ -72,9 +113,9 @@ Turn off V-Sync, the game cap and external frame limiters. In a playable DX9 sce
 
 The recommendation targets 60 FPS with a 25% margin, using a 12.5 ms frame-time threshold and texture-cache pressure. Cache readings measure replacements only. For repeatable comparisons see [frame timing diagnostics](tools/frame_report.md).
 
-## Optional content
+## Content included in Complete
 
-The release ZIP provides the runtime. **Texture libraries, backgrounds, enhanced model packages, HD movies, SDL3 and the game itself are separate.** Some settings only appear with compatible files. The following captures show a test installation with extra artwork.
+The small ZIP provides the runtime alone. Complete adds 2,880 upscaled and 3,102 generated texture entries, 15 Bank-specific overlays, ten ammunition icons, 38 gallery entries and 33 dedicated campaign banners. Some settings only appear with compatible files.
 
 | Replacement texture controls | Profile gallery |
 |---|---|
@@ -113,7 +154,7 @@ Run `python3 -m unittest discover -s tests` from the repository root. Set XIII_P
 
 - VERSION holds three numbers. A regular commit increments the patch. Stage a new minor series at patch zero to start it.
 - Use `git merge --no-commit <branch>` followed by `git commit --no-edit` for a merge commit. The hook pauses automatic merge commits so the final tree includes the patch increment. Fast-forwards retain the existing number.
-- A matching v2.3.x tag at the tip of v2.3 builds a GitHub pre-release. Stable publishing is a separate manual action on main.
+- A matching v2.3.x tag at the tip of v2.3 prepares a draft pre-release for asset checks. Stable publishing is a separate manual action on main.
 
 ## Credits
 
