@@ -4,6 +4,15 @@
 
 - Profiles: one shared reader for the gallery record (MF1, unchanged and still written for v2.3) and a new per-profile progress record (MF2, `<profile>.pro.mongoose2`). Chapters reached under v2.3 are taken over as visited with unknown collection state. Damaged records are kept as `.bad` instead of being overwritten, records from a later version stay read-only. Native saves are never written.
 - Chapters: MF2 records reaching and regular completion separately. Only the step from one chapter straight to the next completes it, the end credits after the last chapter count as a campaign completion. Menus, profile changes and direct starts break the chain. Loading an older save never removes a record. Chapters taken over from v2.3 count as reached, not as completed.
+- Chapter selection (main menu and pause): one comic tile per reached location in campaign order, collection percentage with a separate story tick and a 100 % stamp, a narrative box on focus, sections with their own counts, a spoiler-free list of documents and skill manuals, and a reader for found documents. Unknown collection states from v2.3 are marked and never count as complete.
+- Chapter replays: any reached section starts directly at its own start state with every skill of the profile and a freely chosen difficulty. The campaign save is never touched: checkpoints go to a separate replay save per profile (`<profile>.pro.replay`), which "Continue replay" resumes after a restart. A finished section pauses on a completion page with next section (only if reached before), replay, chapter selection and return to campaign.
+- Finds count immediately and once per location, also after death or quitting. A skill found in a replay stays with the profile; New Game+ (after the first regular campaign end) starts with all of them, New Game keeps the classic acquisition.
+- Trophies: 42 in total (23 bronze, 12 silver, 5 gold among 40 regular ones, platinum and a hidden gold), shown as a dossier with sketches, redacted story entries, progress bars, dates and stamps. Records from earlier versions are taken over once with a single summary. Notifications slide in top right; pop-ups and their sound can be switched off separately (`TrophyPopups`, `TrophySound`).
+- Records per level: best difficulty and best difficulty with Allow Cheats off for the whole level (a checkpoint load does not restore it, a full level start does). Overall progress weighs story, collection, difficulty, trophies and S-Ranks.
+- Pause menu: Save game, Return to game, Chapter selection, Trophies, Controls, Skills, Mongoose Fix Settings, Retry, Main menu. The separate settings button is gone from the pause menu.
+- SPADS certificate: a one-page certificate or the full personnel file as PDF in the Documents folder, with a free code name, assessments by Major Jones and General Carrington and seals for verified achievements.
+- Profiles can be renamed together with all companion files and the replay save.
+- 100 %: gold emblem, MISSION ACCOMPLISHED stamp, gold certificate edition and a sealed message from General Carrington in the main menu.
 
 ## v2.3.2 — Complete Edition
 
