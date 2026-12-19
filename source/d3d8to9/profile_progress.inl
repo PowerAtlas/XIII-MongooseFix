@@ -1,31 +1,34 @@
-// A companion file per native Save/*.pro. Never write into a game save.
+// Companion files per native Save/*.pro, see profile_store.hpp.
+// Never write into a game save.
+#include "profile_store.hpp"
 namespace {
 namespace fs = std::filesystem;
 fs::path saveDir, activeSave;
+ProfileStore::Profile companion;
 Campaign::Record progress;
 int liveChapter = -1;
 bool inCampaign = false;
 
-bool AtomicText(fs::path path, const std::string& data)
-{
-    auto tmp = path;
-    tmp += L".tmp";
-    std::ofstream out(tmp, std::ios::trunc);
-    out << data;
-    out.close();
-    if (out && MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-        return true;
-    DeleteFileW(tmp.c_str());
-    return false;
-}
+using ProfileStore::AtomicText;
 
 bool StoreProgress(const Campaign::Record& r)
 {
-    if (activeSave.empty() || !r.valid()) return false;
-    auto path = activeSave;
-    path += L".mongoose";
-    return AtomicText(path, "MF1 " + std::to_string(r.current) + " " + std::to_string(r.furthest) +
-        " " + std::to_string(r.fixed) + " " + std::to_string(r.follow) + "\n");
+    return !activeSave.empty() && ProfileStore::WriteGallery(activeSave, companion, r);
+}
+
+// Visible chapters follow the MF2 record, which also covers v2.3's MF1 mark.
+bool StoreReached(int chapter)
+{
+    if (activeSave.empty() || companion.progress.has(chapter, ProfileStore::Reached)) return true;
+    auto next = companion.progress;
+    next.chapters[chapter] |= ProfileStore::Reached;
+    return ProfileStore::WriteProgress(activeSave, companion, next);
+}
+
+const char* StateName(ProfileStore::State s)
+{
+    constexpr const char* names[]{"missing","ok","corrupt","newer"};
+    return names[static_cast<int>(s)];
 }
 
 void UseSave(const fs::path& path)
@@ -33,19 +36,13 @@ void UseSave(const fs::path& path)
     if (path == activeSave) return;
     activeSave = path;
     inCampaign = false;
-    progress = {};
-    if (!path.empty())
-    {
-        auto record = path;
-        record += L".mongoose";
-        Campaign::Record r;
-        std::string version;
-        std::ifstream in(record);
-        if ((in >> version >> r.current >> r.furthest >> r.fixed >> r.follow) &&
-            version == "MF1" && r.valid()) progress = r;
-    }
+    companion = ProfileStore::Read(path);
+    progress = companion.galleryState == ProfileStore::State::Ok ? companion.gallery : Campaign::Record{};
     selectedBackground.store(progress.selected());
     Log("Gallery: profile=%d current=%d unlocked=%d", !path.empty(),progress.current,progress.furthest);
+    if (!path.empty())
+        Log("Profile: gallery=%s progress=%s reached=%d", StateName(companion.galleryState),
+            StateName(companion.progressState), companion.progress.reached());
 }
 
 fs::path FindSave(const std::string& name)
@@ -98,6 +95,7 @@ void CampaignFrame(const char* map, const char* profile, bool selecting)
         progress=next;
         selectedBackground.store(progress.selected());
     }
+    if (!StoreReached(chapter)) Log("Profile: cannot persist reached chapter %d",chapter);
     if (!inCampaign)
         AtomicText(saveDir/L"Mongoose.last",activeSave.stem().string()+"\n");
     inCampaign=true;
