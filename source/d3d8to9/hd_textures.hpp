@@ -1,4 +1,6 @@
 #pragma once
+#include <functional>
+#include "profile_store.hpp"
 
 #include <cstdint>
 #include <string>
@@ -51,7 +53,12 @@ const char *GalleryTitle(int index);
 void GalleryPreview(int index, const GalleryPreviewArea &area);
 void PresentGallery(IDirect3DDevice9 *device);
 
-void CampaignFrame(const char* map, const char* profile, bool selecting);
+CampaignStep CampaignFrame(const char* map, const char* profile, bool selecting, bool replay);
+// v2.4 profile record of the active profile (MF2) and its native save path.
+const ProfileStore::Progress& JourneyRecord();
+std::filesystem::path JourneySave();
+bool JourneyEdit(const std::function<void(ProfileStore::Progress&)>& change);
+bool JourneyRename(const std::string& from, const std::string& to, std::string& error);
 bool GalleryUnlocked(int id);
 int GallerySelected();
 bool GalleryFollow();

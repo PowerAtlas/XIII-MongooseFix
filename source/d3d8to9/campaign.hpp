@@ -71,4 +71,8 @@ struct Record {
     }
     int selected() const { return follow ? image(current) : fixed; }
 };
+// What a campaign map change meant: the chapter left by a regular step to
+// the next one, the chapter entered, the end credits and a new game start.
+struct Step { int left = -1; int entered = -1; bool credits = false; bool fresh = false; };
 }
+using CampaignStep = Campaign::Step;

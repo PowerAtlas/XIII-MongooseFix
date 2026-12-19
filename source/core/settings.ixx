@@ -46,6 +46,8 @@ export enum Pref
     PREF_FIELDOFVIEW,
     PREF_SKIPINTROMOVIES,
     PREF_ALLOWCHEATS,
+    PREF_TROPHYPOPUPS,
+    PREF_TROPHYSOUND,
 
     COUNT,
 };
@@ -161,6 +163,8 @@ public:
         next[PREF_SKIPINTROMOVIES] = std::clamp(iniReader.ReadInteger("General", "SkipIntro", 1), 0, 1);
 
         next[PREF_ALLOWCHEATS] = std::clamp(iniReader.ReadInteger("General", "AllowCheats", 0), 0, 1);
+        next[PREF_TROPHYPOPUPS] = std::clamp(iniReader.ReadInteger("General", "TrophyPopups", 1), 0, 1);
+        next[PREF_TROPHYSOUND] = std::clamp(iniReader.ReadInteger("General", "TrophySound", 1), 0, 1);
 
         {
             std::lock_guard lock(prefsMutex);
