@@ -1,78 +1,57 @@
-# XIII: Mongoose Fix
-<img width="1280" alt="XIII Mongoose Fix" src="https://github.com/user-attachments/assets/7ac9050d-7654-48ea-9f21-1a66f37d4412" />
+# XIII · Mongoose Fix for the original PC game
 
-## Steam beach pilot · development build
+[Download a v2.3 pre-release](https://github.com/PowerAtlas/XIII-MongooseFix/releases) · [Changelog](CHANGELOG.md) · [Upstream project](https://github.com/TGP482/XIII-MongooseFix)
 
-This branch is testing **Brighton Beach** in **XIII Classic**. The pilot covers
-`Plage00` and `Plage01`. Start **New Game** from your Steam profile to play both
-sections. The next campaign map, Winslow Bank, is outside this test.
+Play **XIII – Classic** at your desktop resolution with a readable HUD, a choice of DirectX 8 or 9, modern input and an adjustable frame cap. This is the PowerAtlas testing branch of TGP482’s Mongoose Fix for the 2003 game. The 2020 remake uses a different engine.
 
-Open **Options → Mongoose Fix Settings** or use the shortcut on the pause
-screen. Use the arrow keys to select and adjust a row. **Enter** saves your
-changes. **Esc** discards unsaved edits. You can also edit
-`system/plugins/XIIIMongooseFix.ini` while the game is closed.
+![XIII Mongoose Fix](https://github.com/user-attachments/assets/7ac9050d-7654-48ea-9f21-1a66f37d4412)
 
-| Graphics profile and benchmark | Texture pack and resolution |
-| --- | --- |
-| [![Mongoose Fix Settings with Balanced selected and F10 instructions](docs/screenshots/graphics.png)](docs/screenshots/graphics.png) | [![AI Generated textures with a 2048-pixel detail limit](docs/screenshots/textures.png)](docs/screenshots/textures.png) |
-| **HUD size and controller settings** | **Profile backgrounds** |
-| [![HUD scaling, the HUD size slider at 80 percent and controller settings](docs/screenshots/hud.png)](docs/screenshots/hud.png) | [![Six background tiles with Moonlit Harbor selected](docs/screenshots/gallery.png)](docs/screenshots/gallery.png) |
+**Start here.** Install the Win32 ZIP, open **Options → Mongoose Fix Settings** and try **DirectX 9** with **Balanced**. For sharper comic edges, switch to **High** and compare the same scene. Both presets leave MSAA off and use the same texture limit.
 
-### Public releases and Proton
+![Actual settings screens showing Balanced and the independent 80 percent gameplay HUD](docs/screenshots/settings-guide.png)
 
-For a standard installation use the [upstream release and its installation
-instructions](https://github.com/TGP482/XIII-MongooseFix/releases). The pilot
-features and its optional artwork are specific to this development branch.
+[Full graphics screenshot](docs/screenshots/graphics.png) · [Full HUD screenshot](docs/screenshots/hud.png)
 
-On Linux or Steam Deck, include this DLL override in your Steam launch
-options. Preserve any existing environment variables and use one `%command%`.
+## Install, update or remove
 
-```bash
+1. Close XIII. Back up your game configuration, the Save directory and any existing files at the paths below. Keep another mod’s loader safe if it already uses dinput8.dll.
+2. Download **XIIIMongooseFix-v2.3.x.zip** from the release assets. Pick the numbered binary ZIP. The GitHub source archives require a build. A matching SHA-256 file accompanies the ZIP.
+3. Extract the **system** directory into the game root, alongside Maps. Check that the loader sits next to XIII.exe. Keep the existing INI when upgrading if you want to retain your choices.
+4. Launch the game and check the version in Mongoose Fix Settings. The plugin writes diagnostics to `system/plugins/XIIIMongooseFix.log`.
+
+```text
+XIII - Classic/
+  system/
+    XIII.exe                         existing game
+    dinput8.dll                      Ultimate ASI Loader, x86
+    plugins/
+      XIIIMongooseFix.asi            patch
+      XIIIMongooseFix.ini            settings
+```
+
+**Linux and Steam Deck** — Add this DLL override to Steam launch options. Combine it with your existing variables and keep a single `%command%`.
+
+```sh
 WINEDLLOVERRIDES="dinput8=n,b" %command%
 ```
 
-### First run
+**Remove** — Close the game, remove the three installed files and restore any originals. Keep a shared loader if other plugins use it. Remove the launch override if no longer needed. Back up `*.pro.mongoose` and `Mongoose.last` alongside your saves if you use the gallery.
 
-1. Start with **DirectX 9**, **Balanced**, **AI Generated**, 100% render
-   resolution and MSAA off. Balanced uses 2048-pixel mip levels where available.
-   Selecting a graphics profile leaves your texture pack and display settings alone.
-2. Restart after changing renderer, render resolution, MSAA, Generated Detail
-   or switching to or from Classic textures. AI Upscaling and AI Generated
-   can switch live with the shared base and live marker installed.
-3. On the profile screen, press **B** on the keyboard to browse backgrounds.
-   Select **Major Jones** to restore the original. The beach pack includes two
-   updated Story panels. Additional art is planned per campaign map.
-4. Under **Lighting**, adjust Temperature, Contrast and Midtones. Neutral values
-   are 0, 100 and 0. Bloom Strength at 0 removes the extra glow samples from the
-   shader. These adjustments also affect text and the HUD. Under **Field of
-   View**, enable HUD Scaling and adjust HUD Size from 50% to 100%.
+## Playing and tuning
 
-### Optional F10 benchmark
+Use the pause shortcut or **Options → Mongoose Fix Settings**. Select a row with the mouse, arrow keys or controller. **Enter** applies changes, **Esc** discards pending edits. Follow the restart notice for device changes. To edit the INI by hand, close the game first.
 
-Disable VSync, Max Frame Rate and external frame caps before the test.
-In a playable scene, press **F10**, then move for about 40 seconds without
-opening the menu. F10 again cancels. Allow at least 6 seconds of warmup and
-30 seconds of measurement. Highlight **Graphics Profile** for advice or
-read `system/plugins/XIIIMongooseFix.log`. The benchmark never applies changes.
+| Goal | Setting |
+|---|---|
+| Fit the display | Windowed, borderless or fullscreen. Desktop resolution uses zero for both output dimensions. Set the internal size independently for supersampling or lower GPU load. Choose point or bilinear scaling. |
+| Control pacing | V-Sync works in windowed and borderless modes. Max Frame Rate supports unlocked, monitor refresh or a custom cap above the original 60 FPS limit. |
+| Frame the action | Adjust horizontal FOV from 45° to 145°. Weapon zoom keeps its magnification. HUD Scaling fits menus and panels to the screen. HUD Size adjusts gameplay elements from 50 to 100% in 5-point steps, down to native size. |
+| Tune the mouse | Change sensitivity and smoothing. Raw input handling addresses high polling rates and sensitivity changes with FOV. |
+| Play with a pad | XInput, vibration, look sensitivity, radial dead zones and four Xbox layouts. For optional SDL3 support supply a compatible x86 DLL at `system/plugins/Gamepad/SDL3.dll`. XInput remains available. |
+| Start quickly | Skip Intro bypasses the opening logos. Allow Cheats enables console cheats and defaults to off. |
+| Read the first dossier | On the Conspiracy board, click XIII or press **X**. Close with Esc. Native text works without the optional HD card. This preview includes only XIII’s card. |
 
-The target is 60 FPS with a 25% margin. Each window's 95th-percentile frame
-time should stay at or below 12.5 ms. Cache counters track texture data,
-not total GPU memory. The intro alone cannot establish performance in later
-maps. Save both game and plugin logs before restarting XIII.
-
-## Features
-
-### Display
-- **Display Mode** - Allows you to change between Fullscreen, Borderless and Windowed modes.
-- **Window Resolution** - Sets the game's window resolution, with 0 using your desktop resolution.
-- **Internal Resolution** - Added the option to change the internal resolution to a custom value, to allow for supersampling and downscaling. Apply and restart to change render resolution.
-- **Scaling Filter** - Sets the internal resolution scaling filter.
-- **V-Sync** - Restores V-Sync in windowed and borderless, which the game only ever applied in fullscreen.
-- **Max Frame Rate** - Caps the game's frame rate, either at your monitor's refresh rate automatically or at a value you pick, bypassing the game's 60FPS lock.
-
-### Graphics
-
-**Graphics Profile** is available in Mongoose Fix Settings. Choose a preset with Left/Right and apply with Enter. Escape discards pending changes. Changing any of the five preset fields switches to Custom and retains the other current values. Missing and unknown profiles use Custom. The texture pack, profile background, renderer, display resolution, FPS cap, VSync and HUD remain independent.
+### Graphics profiles
 
 | GraphicsProfile | Name | Anisotropic filtering | MSAA | CRT Gamma | Shader | Generated Detail |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -80,44 +59,35 @@ maps. Save both game and plugin logs before restarting XIII.
 | 1 | Classic | Off | Off | Off | Off | Auto |
 | 2 | Performance | 2× | Off | Off | Off | 2048 |
 | 3 | Balanced | 4× | Off | On | Off | 2048 |
-| 4 | High | 8× | Off | On | Soft Ink | 4096 |
+| 4 | High | 8× | Off | On | Soft Ink | 2048 |
 | 5 | Ultra | 16× | 4× | On | Soft Ink | 4096 |
 
-The INI accepts the number or the exact name in the Graphics section. Presets take priority over individual values. For manual tuning in the file, set `GraphicsProfile = 0`. The menu writes the resolved values as well as the profile number. MSAA and Generated Detail take effect on restart. `TextureMax` is the Generated Detail field for Custom (0, 2048, 4096). The environment override `MONGOOSE_TEXTURE_MAX` takes priority over all profiles. DirectX 9 is required for CRT Gamma, shaders and generated overlays. Ultra is experimental. The beach tests have not established enough headroom for 4× MSAA on the target hardware.
+Editing an individual preset field in the menu switches to Custom. In the INI set `GraphicsProfile = 0` for manual values. Renderer, display, texture source, HUD and frame cap stay independent. Ultra is experimental. If MSAA fails, the plugin retries without it. DX8 cannot combine MSAA with a custom internal resolution.
 
-- **DirectX Version** - Runs the game's renderer through DirectX 9 via d3d8to9 or the stock DirectX 8 path which the game ships with.
-- **Anisotropic Filtering** - Forces the selected anisotropic filtering level on all textures instead of using the game's defaults.
-- **MSAA** - Enables multisample antialiasing at 2, 4 or 8 samples. Apply and restart to avoid resetting multisampled surfaces mid-frame. Check the log for the active sample count. If the driver rejects a multisampled swap chain, the patch retries once without MSAA for that session.
-- **CRT Gamma** - Restores the vibrance and contrast a CRT gave the game's colours. (0) off, (1) on. DirectX 9 only.
-- **Shader** - Optional post-process look over the finished frame: Sharpen, Vivid, Comic Ink, Bloom, Cinematic, Noir, Remaster or Soft Ink (directional smoothing). Switches live. DirectX 9 only.
-- **Profile Background** - With DirectX 9 and the optional `system/plugins/Backgrounds` folder, press B on the profile screen or click Background. Select a thumbnail with the mouse or use arrows and Enter. Esc cancels. In Mongoose Fix Settings → Artwork, click Profile Background or open it with Left or Right, then apply settings with Enter. The selection is shared by all profiles, independent of texture pack. Each line in `Backgrounds/index.txt` names a tile. Line one is the original art. Append new titles in order with numbered folders starting at 1, each containing preview.dds and quadrants 1.dds through 4.dds in reading order.
-- **Texture Pack** - Choose Classic (0), AI Upscaling (1, default) or AI Generated (2). DirectX 9 packs with `TexturesGenerated\HD\live.txt` share the TexturesAI base. With either AI pack active at launch, apply changes between them with Enter. Switching to or from Classic, changing renderer or using a legacy UTX pack requires restarting. Install packs next to TexturesPC.
-- **HD Textures** - With Texture Pack on, textures found in `TexturesAI\HD` (named by a hash of the original texture's content) are swapped in at draw time. The game keeps the original size and texture coordinates, so HUD icons, fonts, sprites and decals get sharper without changing their size or position. DirectX 9 only.
-- **On-demand 4K textures** - With AI Generated and DirectX 9, `TexturesGenerated\HD` contains DDS files keyed by the active package texture hash. Both packs load replacements on first draw. The generated cache holds up to 1 GiB and the shared HD cache up to 128 MiB. With Generated Detail on Auto, on outputs with a longest edge of 1920 pixels or less, the patch starts at the 2048-pixel mip level of larger generated textures when available. Larger outputs retain 4K. To override this, set the environment variable `MONGOOSE_TEXTURE_MAX` to `2048` or `4096` before launch. Single-level textures and gallery art keep their original resolution. The live marker requires DDS keys computed against the AI base. Without it, Generated UTX packages have priority over AI packages.
-- **Cutscenes** - Plays the movies in a `VideoAI` folder next to `Video` (e.g. upscaled cutscenes) when they exist, per file, falling back to the originals. Movies of any resolution play; the stock player was limited to 1024x512. Switches live.
+**DirectX 9 effects** — Choose Off, Sharpen, Vivid, Comic Ink, Bloom, Cinematic, Noir, Remaster or Soft Ink. Adjust temperature, contrast, midtones, bloom strength and threshold separately. CRT Gamma restores a punchier contrast curve. To reduce a washed-out flashback, adjust `FlashbackLayers` under Graphics in the INI and restart. The default is 40, zero removes the extra monochrome layers and 100 restores their original strength.
 
-### Gameplay
-- **Mouse Look Sensitivity** - Adjusts mouse look sensitivity.
-- **Mouse Smoothing** - Toggles mouse smoothing on and off.
+### Check performance with F10
 
-### Field of View
-- **Field of View** - Adjusts the base gameplay field of view.
-- **HUD Scaling** - (1) scales the HUD and comic panels to the screen like the original 640x480 game, (0) keeps the stock pixel size. With scaling enabled, HUD Size adjusts the gameplay HUD between 50 and 100 percent in 5-point steps (default 80), with native pixel size as the lower bound.
+Turn off V-Sync, the game cap and external frame limiters. In a playable DX9 scene press **F10**, move through the area for about 40 seconds and keep menus closed. F10 again cancels. After at least six seconds of warmup and 30 seconds of measurement, highlight Graphics Profile or read the plugin log. Settings never change automatically.
 
-### Controller
-- **Restored Controller Support** - Uses XInput. Xbox Wireless input was verified under Proton with the xone driver.
-- **Controller Look Sensitivity** - Adjusts controller look sensitivity.
-- **Vibration** - Restores controller vibration support.
-- **Layout** - Sets the starting pad layout out of the four the Xbox version shipped with.
+The recommendation targets 60 FPS with a 25% margin, using a 12.5 ms frame-time threshold and texture-cache pressure. Cache readings measure replacements only. For repeatable comparisons see [frame timing diagnostics](tools/frame_report.md).
 
-### General
-- **Skip Intro** - Skips the Ubisoft, alien and nvidia logo movies the exe plays before the menu.
-- **Allow Cheats** - Allows cheats to be used through the console.
+## Optional content
 
-### Fixes
-- Fixed mouse movement breaking with high polling rates and removed the deadzone.
-- Fixed an issue where mouse sensitivity changed with the field of view.
-- Fixed HUD elements, menus, blur effects and comic panels not scaling properly with resolution.
+The release ZIP provides the runtime. **Texture libraries, backgrounds, enhanced model packages, HD movies, SDL3 and the game itself are separate.** Some settings only appear with compatible files. The following captures show a test installation with extra artwork.
+
+| Replacement texture controls | Profile gallery |
+|---|---|
+| [![Texture detail controls](docs/screenshots/textures.png)](docs/screenshots/textures.png) | [![Gallery with six artwork choices](docs/screenshots/gallery.png)](docs/screenshots/gallery.png) |
+
+- **Texture Pack** — Select Classic, AI Upscaling or AI Generated. DX9 loads matching DDS overlays from `TexturesAI/HD` and `TexturesGenerated/HD` by content hash on first draw, preserving original coordinates. Compatible packs with both `HD/overlay.txt` in TexturesAI and `HD/live.txt` in TexturesGenerated support all three on Apply. Legacy package changes can require a restart.
+- **Generated Detail** — Auto, 2048 or 4096. Auto favors 2048 on Wine/Proton and smaller displays, with a lower fallback under severe AMD memory pressure. The HD and generated caches have separate 128 MiB and 1 GiB budgets. `MONGOOSE_TEXTURE_MAX` can override detail with 2048 or 4096.
+- **Artwork** — With the appropriate DX9 Generated pack press **B** on the profile screen. Progress follows the current map. Press **T** to switch modes and pin an unlocked image with Enter. Earlier saves retain previously unlocked art. Dedicated gallery thumbnails and pause banners are supported. The pause banner follows the current map even with a fixed background.
+- **Models and icons** — Enhanced Models switches compatible geometry live when both `system/MFModels.u` and `system/MFModelsG.u` are available. The runtime also supports optional high-resolution ammunition icons.
+- **Movies** — Put compatible replacements in VideoAI next to Video. Missing movies fall back individually to the originals.
+
+## Fixes and test scope
+
 <div align="center">
   <table>
     <tr>
@@ -131,15 +101,20 @@ The INI accepts the number or the exact name in the Graphics section. Presets ta
   </table>
 </div>
 
-- Fixed the cutscene camera never turning onto its focus target above 162 fps, leaving the shot pointed at whatever angle it started on.
-- Fixed getting stuck when squeezing through narrow gaps at high frame rates.
-- Fixed an issue with FMVs playing silently.
-- Fixed DirectX 9 failing with "Failed to create vertex shader" (error X5430 on `min oFog`) under Proton/DXVK and on some AMD drivers: the d3d8to9 shader translator dropped the `.x` swizzle on fog sources.
-- Fixed low frame rates on DirectX 9 (and DX8 under Wine): the engine locked the back buffer for reading every frame without using the result, which forced a full GPU readback.
-- Fixed the sixth sense "Tap Tap Tap" markers being drawn off screen with HUD scaling on.
+The original comparison above illustrates HUD and comic-panel scaling. Additional fixes address sixth-sense markers, blurry effect buffers, silent movies, cutscene camera turns above 162 FPS, narrow passages at high frame rates, DX9 fog shader errors on Proton and unnecessary GPU readbacks.
 
-### Credits
-- [PowerAtlas](https://github.com/PowerAtlas) - Proton/DX9 fixes, Shader, Texture Pack, HD Textures, Cutscenes, HUD Scaling toggle; developed with Claude Fable 5.2 and Claude Opus 5.5 (Anthropic).
-- [ThirteenAG](https://github.com/ThirteenAG) - [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader).
-- [crosire](https://github.com/crosire) - [d3d8to9](https://github.com/crosire/d3d8to9).
-- [CeeJayDK](https://github.com/CeeJayDK) - [SweetFX](https://github.com/CeeJayDK/SweetFX), CRT Gamma.
+This is a pre-release. Earlier testing covered Brighton Beach through the start of the bank on Steam. Full campaign and native Windows gameplay acceptance remain open. See the [complete change list](CHANGELOG.md) before upgrading. The update prompt checks stable releases in the background. Check the Releases page manually for previews.
+
+## Build and contribute
+
+Clone recursively, then run `premake5.exe vs2026` and build `build/XIIIMongooseFix.slnx` in Release / Win32 with MSBuild. Regenerate after VERSION changes. Put the x86 Ultimate ASI Loader in `data/system` before running `release.bat`. The output is XIIIMongooseFix.zip. The optional [installer tools](tools/installer/BUILD.md) target separately prepared content.
+
+Run `python3 -m unittest discover -s tests` from the repository root. Set XIII_PLAGE01 to a local Plage01.unr to include the map test. Install the version hooks once per clone with `python3 tools/version.py --install`. Python 3 and Git are required. The installer preserves existing hooks and stops on a name collision.
+
+- VERSION holds three numbers. A regular commit increments the patch. Stage a new minor series at patch zero to start it.
+- Use `git merge --no-commit <branch>` followed by `git commit --no-edit` for a merge commit. The hook pauses automatic merge commits so the final tree includes the patch increment. Fast-forwards retain the existing number.
+- A matching v2.3.x tag at the tip of v2.3 builds a GitHub pre-release. Stable publishing is a separate manual action on main.
+
+## Credits
+
+[TGP482](https://github.com/TGP482/XIII-MongooseFix) created Mongoose Fix. [PowerAtlas](https://github.com/PowerAtlas) maintains this fork. Thanks to [ThirteenAG](https://github.com/ThirteenAG/Ultimate-ASI-Loader) for Ultimate ASI Loader, [crosire](https://github.com/crosire/d3d8to9) for d3d8to9 and [CeeJayDK](https://github.com/CeeJayDK/SweetFX) for SweetFX CRT Gamma. See [LICENSE](LICENSE) and [the loader license](LICENSE-Loader.txt).

@@ -1,45 +1,16 @@
-## Features
+## v2.3 preview for XIII – Classic
 
-### Display
-- **Display Mode** - Allows you to change between Fullscreen, Borderless and Windowed modes.
-- **Window Resolution** - Sets the game's window resolution, with 0 using your desktop resolution.
-- **Internal Resolution** - Added the option to change the internal resolution to a custom value, to allow for supersampling and downscaling.
-- **Scaling Filter** - Sets the internal resolution scaling filter.
-- **V-Sync** - Restores V-Sync in windowed and borderless, which the game only ever applied in fullscreen.
-- **Max Frame Rate** - Caps the game's frame rate, either at your monitor's refresh rate automatically or at a value you pick, bypassing the game's 60FPS lock.
+Download the numbered **XIIIMongooseFix-v2.3.x.zip** asset and extract its **system** directory into the original PC game folder with XIII closed. Back up existing files, especially your plugin INI and any existing dinput8.dll. On Steam Deck or Linux use `WINEDLLOVERRIDES="dinput8=n,b" %command%`.
 
-### Graphics
-- **DirectX Version** - Runs the game's renderer through DirectX 9 via d3d8to9 or the stock DirectX 8 path which the game ships with.
-- **Anisotropic Filtering** - Forces the selected anisotropic filtering level on all textures instead of using the game's defaults.
-- **MSAA** - Enables multisample antialiasing at 2, 4 or 8 samples.
-- **CRT Gamma** - Restores the vibrance and contrast a CRT gave the game's colours. (0) off, (1) on. DirectX 9 only.
+### What to try
 
-### Gameplay
-- **Mouse Look Sensitivity** - Adjusts mouse look sensitivity.
-- **Mouse Smoothing** - Toggles mouse smoothing on and off.
+- Start with **Balanced** in Mongoose Fix Settings. Compare **High** for Soft Ink or tune lighting, bloom, filtering and MSAA individually.
+- Press **F10** in an uncapped DX9 scene for a performance recommendation. Adjust HUD size independently from comic panels.
+- Try the updated raw mouse and controller handling, optional SDL3 support, high-frame-rate fixes and improved Proton rendering.
+- Open the Conspiracy board and press **X** for the first XIII dossier. Adjust monochrome flashback intensity with FlashbackLayers in the INI.
 
-### Field of View
-- **Field of View** - Adjusts the base gameplay field of view.
+### Package and limitations
 
-### Controller
-- **Restored Controller Support** - Full controller support has been restored.
-- **Controller Look Sensitivity** - Adjusts controller look sensitivity.
-- **Vibration** - Restores controller vibration support.
-- **Layout** - Sets the starting pad layout out of the four the Xbox version shipped with.
+The ZIP includes the Win32 ASI, loader, settings, documentation and licenses. A SHA-256 checksum is supplied alongside it. Optional DDS libraries, artwork, enhanced models, replacement movies, SDL3 and game files are **not included**. This build supports those packs when installed separately. Full campaign and native Windows gameplay testing are still open.
 
-### General
-- **Skip Intro** - Skips the Ubisoft, alien and nvidia logo movies the exe plays before the menu.
-- **Allow Cheats** - Allows cheats to be used through the console.
-
-### Fixes
-- Fixed mouse movement breaking with high polling rates and removed the deadzone.
-- Fixed an issue where mouse sensitivity changed with the field of view.
-- Fixed HUD elements, menus, blur effects and comic panels not scaling properly with resolution.
-- Fixed the cutscene camera never turning onto its focus target above 162 fps, leaving the shot pointed at whatever angle it started on.
-- Fixed getting stuck when squeezing through narrow gaps at high frame rates.
-- Fixed an issue with FMVs playing silently.
-
-### Credits
-- [ThirteenAG](https://github.com/ThirteenAG) - [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader).
-- [crosire](https://github.com/crosire) - [d3d8to9](https://github.com/crosire/d3d8to9).
-- [CeeJayDK](https://github.com/CeeJayDK) - [SweetFX](https://github.com/CeeJayDK/SweetFX), CRT Gamma.
+[Installation, rollback and screenshots](https://github.com/PowerAtlas/XIII-MongooseFix/blob/v2.3/README.md) · [Full changelog](https://github.com/PowerAtlas/XIII-MongooseFix/blob/v2.3/CHANGELOG.md)
