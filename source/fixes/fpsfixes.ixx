@@ -1,6 +1,7 @@
 module;
 
 #include <common.hxx>
+#include <cmath>
 
 export module fpsfixes;
 
@@ -198,6 +199,7 @@ static void Step(void* pPawn, float fDelta, int nIterations)
 
 static void Advance(void* pPawn, float fDelta, int nIterations)
 {
+    static void* owner = nullptr;
     static FMove mBack{}, mFront{}, mDrawn{};
     static auto fPending = 0.0f;
 
@@ -205,8 +207,9 @@ static void Advance(void* pPawn, float fDelta, int nIterations)
     // and rewrite Location and Velocity every frame, a 1/30 step drops a whole frame of gravity on
     // the swing. Movers and teleports read the same. Give the frame back, rebaseline after.
     const auto mNow = Read(pPawn);
-    if (mNow.Location != mDrawn.Location)
+    if (owner != pPawn || mNow.Location != mDrawn.Location)
     {
+        owner = pPawn;
         Step(pPawn, fDelta, nIterations);
 
         mBack = mFront = mDrawn = Read(pPawn);
@@ -223,26 +226,24 @@ static void Advance(void* pPawn, float fDelta, int nIterations)
 
     fPending += fDelta;
 
-    auto nSteps = static_cast<int>(fPending / fFixedStep);
-    if (nSteps > nMaxSteps)
-        nSteps = nMaxSteps;
-
-    fPending = nSteps == nMaxSteps ? 0.0f : fPending - nSteps * fFixedStep;
-
-    for (auto i = 0; i < nSteps; i++)
+    int steps = 0;
+    while (fPending >= fFixedStep && steps < nMaxSteps)
     {
+        fPending -= fFixedStep;
+        ++steps;
         mBack = mFront;
         Step(pPawn, fFixedStep, nIterations);
+        const auto state = Physics(pPawn);
+        if (state != nPhysWalking && state != nPhysFalling)
+        {
+            owner = nullptr;
+            fPending = 0.0f;
+            return;
+        }
         mFront = Read(pPawn);
     }
-
-    // Other states drive the pawn themselves. Hand it back untouched.
-    const auto nPhysics = Physics(pPawn);
-    if (nPhysics != nPhysWalking && nPhysics != nPhysFalling)
-    {
-        fPending = 0.0f;
-        return;
-    }
+    // Cap catch-up work, keeping the fractional time for interpolation.
+    if (fPending >= fFixedStep) fPending = std::fmod(fPending, fFixedStep);
 
     // ponytail: raw write, no collision hash update. Offset never exceeds one 1/30 step, hash
     // buckets far coarser. Route through MoveActor if a trace ever misses the player.

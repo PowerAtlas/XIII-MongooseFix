@@ -7,12 +7,14 @@ module;
 #include <graphics/profiles.h>
 #include <d3d8to9/hd_textures.hpp>
 
+extern void SelectCast(const char* map);
 export module mongoosemenu;
 
 import common;
 import settings;
 import display;
 import texturepack;
+import logging;
 
 // An in game page for the ini, drawn with the engine's own text and box primitives.
 //
@@ -103,6 +105,184 @@ static T Read(void* pBase, size_t nOffset)
     return *reinterpret_cast<T*>(static_cast<uint8_t*>(pBase) + nOffset);
 }
 
+// Steam XIII, USkeletalMeshInstance::Render. Redirect only the drawing pass.
+// Keep actor state, animation instance, collision and save references intact.
+using LoadMeshFn = void*(__cdecl*)(void*, void*, const char*, const char*, unsigned, void*);
+static LoadMeshFn loadMesh{};
+static SafetyHookInline modelRender{};
+
+struct ModelVariant
+{
+    std::string_view name;
+    const char* path;
+    const char* repairedBase = nullptr;
+};
+
+// Sorted by the original exported mesh name. Resolve the replacement through
+// UObject each time so that no cached pointer survives a level collection.
+static constexpr ModelVariant variants[]{
+    { "AmosM", "MFModels.MF_AmosM" },
+    { "Bank1M", "MFModels.MF_Bank1M" },
+    { "Bank2M", "MFModels.MF_Bank2M" },
+    { "CanardM", "MFModels.MF_CanardM" },
+    { "CarringtonM", "MFModels.MF_CarringtonM" },
+    { "CorsaireM", "MFModels.MF_CorsaireM" },
+    { "DanhsuM", "MFModels.MF_DanhsuM" },
+    { "DeathM", "MFModels.MF_DeathM" },
+    { "DocM", "MFModels.MF_DocM" },
+    { "DogM", "MFModels.MF_DogM" },
+    { "Employee1M", "MFModels.MF_Employee1M" },
+    { "Employee2M", "MFModels.MF_Employee2M" },
+    { "FBI2M", "MFModels.MF_FBI2M" },
+    { "FbiM", "MFModels.MF_FbiM" },
+    { "FemM", "MFModels.MF_FemM" },
+    { "FouM", "MFModels.MF_FouM" },
+    { "Frenchy2M", "MFModels.MF_Frenchy2M" },
+    { "FrenchyM", "MFModels.MF_FrenchyM" },
+    { "GalbrainM", "MFModels.MF_GalbrainM" },
+    { "GaminM", "MFModels.MF_GaminM" },
+    { "GardienM", "MFModels.MF_GardienM" },
+    { "GiM", "MFModels.MF_GiM" },
+    { "GroflicM", "MFModels.MF_GroflicM" },
+    { "HomM", "MFModels.MF_HomM" },
+    { "JessicaM", "MFModels.MF_JessicaM" },
+    { "JohanssonM", "MFModels.MF_JohanssonM" },
+    { "JonesM", "MFModels.MF_JonesM" },
+    { "JonesMajM", "MFModelsG.MF_JonesMajM" },
+    { "KKKM", "MFModels.MF_KKKM" },
+    { "KimM", "MFModels.MF_KimM" },
+    { "LoucheM", "MFModels.MF_LoucheM" },
+    { "MangousteM", "MFModels.MF_MangousteM" },
+    { "MantaM", "MFModels.MF_MantaM", "MFModels.Base_MantaM" },
+    { "McCallM", "MFModels.MF_McCallM" },
+    { "MecanoM", "MFModels.MF_MecanoM" },
+    { "MigM", "MFModelsG.MF_MigM" },
+    { "MiocheM", "MFModels.MF_MiocheM" },
+    { "MouetSolM", "MFModels.MF_MouetSolM" },
+    { "MrBonnetM", "MFModels.MF_MrBonnetM" },
+    { "NiheiM", "MFModels.MF_NiheiM" },
+    { "PachaM", "MFModels.MF_PachaM" },
+    { "PamM", "MFModels.MF_PamM" },
+    { "PlongeurM", "MFModels.MF_PlongeurM" },
+    { "QuinnM", "MFModels.MF_QuinnM" },
+    { "RastaM", "MFModels.MF_RastaM" },
+    { "RequinM", "MFModels.MF_RequinM" },
+    { "SMM", "MFModels.MF_SMM" },
+    { "SamM", "MFModels.MF_SamM" },
+    { "ScandiM", "MFModels.MF_ScandiM" },
+    { "SheridanM", "MFModels.MF_SheridanM" },
+    { "SlaterM", "MFModels.MF_SlaterM", "MFModels.Base_SlaterM" },
+    { "SoireeM", "MFModels.MF_SoireeM" },
+    { "SpadsM", "MFModels.MF_SpadsM" },
+    { "SpanishM", "MFModels.MF_SpanishM" },
+    { "StandKM", "MFModels.MF_StandKM" },
+    { "StandwellM", "MFModels.MF_StandwellM" },
+    { "SurfM", "MFModels.MF_SurfM" },
+    { "TimM", "MFModels.MF_TimM" },
+    { "Tueur1M", "MFModels.MF_Tueur1M" },
+    { "Tueur2M", "MFModels.MF_Tueur2M" },
+    { "Tueur3M", "MFModels.MF_Tueur3M" },
+    { "Tueur4M", "MFModels.MF_Tueur4M" },
+    { "Tueur5M", "MFModels.MF_Tueur5M" },
+    { "Tueur6M", "MFModels.MF_Tueur6M" },
+    { "WaxKM", "MFModels.MF_WaxKM" },
+    { "WaxM", "MFModels.MF_WaxM" },
+    { "WigM", "MFModels.MF_WigM" },
+    { "WillardM", "MFModels.MF_WillardM" },
+    { "WinslowM", "MFModels.MF_WinslowM" },
+    { "XIIIBandagesM", "MFModels.MF_XIIIBandagesM" },
+    { "XIIIGalM", "MFModels.MF_XIIIGalM" },
+    { "XIIIM", "MFModels.MF_XIIIM" },
+    { "XIIIMilitM", "MFModels.MF_XIIIMilitM" },
+    { "XIIITatooM", "MFModels.MF_XIIITatooM" },
+    { "mouetteM", "MFModels.MF_mouetteM" },
+    { "ratM", "MFModels.MF_ratM" },
+};
+static_assert(std::is_sorted(std::begin(variants), std::end(variants),
+    [](const auto& a, const auto& b) { return a.name < b.name; }));
+
+static void __fastcall RenderModel(void* instance, void*, void* dynamic, void* scene, void* lights, void* renderer)
+{
+    auto draw = [&] { modelRender.thiscall<void>(instance, dynamic, scene, lights, renderer); };
+    auto actor = Read<void*>(dynamic, 0);
+    auto& mesh = *reinterpret_cast<void**>(static_cast<uint8_t*>(actor) + 0x138);
+    auto& bound = *reinterpret_cast<void**>(static_cast<uint8_t*>(instance) + 0x5c);
+    if (!mesh || bound != mesh)
+        return draw();
+    const std::string_view name = pGetName(mesh);
+    const auto variant = std::lower_bound(std::begin(variants), std::end(variants), name,
+        [](const ModelVariant& item, std::string_view key) { return item.name < key; });
+    if (variant == std::end(variants) || variant->name != name)
+        return draw();
+    const auto id = variant - variants;
+    static bool failed[std::size(variants)]{};
+    if (failed[id])
+        return draw();
+    const int enabled = MongooseFixSettings.GetInt(PREF_MODELS);
+    static int previous[std::size(variants)]{};
+    if (previous[id] != enabled + 1)
+    {
+        LogInfo("Models: {} enhanced={}", name, enabled);
+        previous[id] = enabled + 1;
+    }
+    // Retain original geometry in Off mode. The two alternate base meshes
+    // repair unbound vertices and Slater's invalid eyelid bone index (65535).
+    const char* path = enabled ? variant->path : variant->repairedBase;
+    if (!path)
+        return draw();
+    auto cls = Read<void*>(mesh, 0x24);
+    auto alt = pStaticFindObject(cls, nullptr, path, 1);
+    if (!alt)
+    {
+        alt = loadMesh(cls, nullptr, path, nullptr, 0, nullptr);
+        failed[id] = !alt;
+        LogInfo("Models: {} loaded={}", path, !!alt);
+    }
+    if (!alt)
+        return draw();
+    struct Restore
+    {
+        void*& mesh;
+        void*& bound;
+        void* original;
+        ~Restore() { mesh = bound = original; }
+    } restore{mesh, bound, mesh};
+    mesh = bound = alt;
+    draw();
+}
+
+// Invalid serialized indices are fatal to UE2 before StaticLoadObject can return.
+// Reject missing, truncated or mismatched model packages before enabling the row.
+static bool ModelPackageReady(const char* file, std::streamoff size, uint32_t expected)
+{
+    auto path = std::filesystem::path(CIniReader("").GetIniPath()).parent_path().parent_path() / file;
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    if (!input || input.tellg() != size)
+        return false;
+    input.seekg(0);
+    uint32_t checksum = 2166136261u;
+    char buffer[4096];
+    while (input.read(buffer, sizeof buffer) || input.gcount())
+        for (auto i = 0; i < input.gcount(); ++i)
+            checksum = (checksum ^ static_cast<uint8_t>(buffer[i])) * 16777619u;
+    return input.eof() && checksum == expected;
+}
+
+static void InitModels(HMODULE core, HMODULE engine)
+{
+    auto render = GetProcAddress(engine, "?Render@USkeletalMeshInstance@@UAEXPAVFDynamicActor@@PAVFLevelSceneNode@@PAV?$TList@PAVFLight@@@@PAVFRenderInterface@@@Z");
+    loadMesh = reinterpret_cast<LoadMeshFn>(GetProcAddress(core, "?StaticLoadObject@UObject@@SAPAV1@PAVUClass@@PAV1@PBD2KPAVUPackageMap@@@Z"));
+    // Only the retail XIII actor and mesh-instance layouts verified for this hook.
+    auto getMesh = GetProcAddress(engine, "?GetMesh@ULodMeshInstance@@UAEPAVUMesh@@XZ");
+    if (render && getMesh && loadMesh && pStaticFindObject && pGetName &&
+        !std::memcmp(reinterpret_cast<const char*>(getMesh), "\x8b\x41\x5c\xc3", 4) &&
+        !std::memcmp(reinterpret_cast<const char*>(render) + 0x8d, "\x8b\x8f\x38\x01\x00\x00", 6) &&
+        ModelPackageReady("MFModels.u", 3801264, 0x0ff6d1b6u) &&
+        ModelPackageReady("MFModelsG.u", 116363, 0x0723ef77u))
+        modelRender = safetyhook::create_inline(render, RenderModel);
+    LogInfo("Models: live switch available={}", !!modelRender);
+}
+
 // Canvas::Font is null after the interface pass, and a font found by name is not necessarily one
 // the text path can use, so borrow the font the menus drew their help bar with.
 static void* pGuiFont = nullptr;
@@ -178,7 +358,7 @@ static void SetBool(void* pObject, const char* szName, bool bOn)
         *pStorage &= ~nMask;
 }
 
-static const char* ClassName(void* pObject)
+export const char* MongooseObjectClassName(void* pObject)
 {
     if (!pObject || !pGetName)
         return "";
@@ -279,7 +459,7 @@ static const char* ActivePageName(void* pRoot)
         return "";
 
     auto pPage = *reinterpret_cast<void**>(pField);
-    return pPage ? ClassName(pPage) : "";
+    return pPage ? MongooseObjectClassName(pPage) : "";
 }
 
 // Settings
@@ -414,6 +594,7 @@ static Setting aSettings[]
     { "Graphics", "MSAA", "MSAA", Kind::Choice, CHOICE(aMSAA), 0, 0, 0, 0, 0, 0 },
     { "Graphics", "CRTGamma", "CRT Gamma", Kind::Toggle, nullptr, 0, 0, 1, 1, 0, 0, 0 },
     { "Graphics", "Shader", "Shader", Kind::Choice, CHOICE(aShader), 0, 0, 0, 0, 0, 0 },
+    { "Graphics", "EnhancedModels", "Enhanced Models", Kind::Toggle, nullptr, 0, 0, 1, 1, 0, 1, 1 },
     { "Graphics", "TextureMax", "Generated Detail", Kind::Choice, CHOICE(aTextureMax), 0, 0, 0, 0, 0, 0 },
     { "Graphics", "TexturePack", "Texture Pack", Kind::Choice, CHOICE(aTexturePack), 0, 0, 0, 0, 1, 1 },
     { "Graphics", "ProfileBackground", "Profile Background", Kind::Gallery, nullptr, 0, 0, 999, 1, 0, 0, 0 },
@@ -444,7 +625,7 @@ static std::string FormatValue(const Setting& s)
     char szText[64]{};
 
     if (s.eKind == Kind::Gallery)
-        return GalleryTitle(static_cast<int>(s.fValue));
+        return GalleryFollow() ? "Progress" : GalleryTitle(GallerySelected());
 
     if (s.eKind == Kind::Toggle)
         return s.fValue != 0.0f ? "On" : "Off";
@@ -552,7 +733,7 @@ static void Step(Setting& s, int nDirection)
 
     if (s.eKind == Kind::Scale ||
         std::strcmp(s.szKey, "DirectXVersion") == 0 ||
-        (std::strcmp(s.szKey, "TexturePack") == 0 && (fWas == 0 || s.fValue == 0 || !CanSwitchOverlays())))
+        (std::strcmp(s.szKey, "TexturePack") == 0 && !CanSwitchOverlays()))
         bRestartNotice = true;
 }
 
@@ -563,8 +744,12 @@ static std::filesystem::path IniPath()
     return CIniReader("").GetIniPath();
 }
 
+static bool bDirty = false;
+static bool bSaveFailed = false;
+
 static void LoadValues()
 {
+    bDirty = bSaveFailed = false;
     CIniReader ini("");
     const auto profile = graphics_profile::parse(ini.ReadString("Graphics", graphics_profile::key, "0"));
     const auto graphics = graphics_profile::read(ini, profile);
@@ -599,7 +784,6 @@ static void LoadValues()
 // CIniReader::Write would rewrite the file from the parsed pairs and lose each value's comment,
 // so only the number between the equals sign and the comment is replaced. Written once on the way
 // out: the watcher re-applies every change, and a per keypress display mode resets the device.
-static bool bDirty = false;
 
 static std::string ValueText(const Setting& s, bool bHeight = false)
 {
@@ -635,18 +819,14 @@ static const Setting* ScaleForHeightKey(const std::string& sSection, const std::
     return nullptr;
 }
 
-static void SaveValues()
+static bool WriteValues()
 {
-    if (!bDirty)
-        return;
-
-    bDirty = false;
 
     const auto path = IniPath();
 
     std::ifstream in(path);
     if (!in)
-        return;
+        return false;
 
     std::vector<std::string> aLines;
     std::string sLine;
@@ -656,12 +836,15 @@ static void SaveValues()
             sLine.pop_back();
         aLines.push_back(sLine);
     }
+    if (in.bad() || !in.eof())
+        return false;
     in.close();
 
     std::string sSection;
 
     // Rows whose key the ini already has. An ini written by an older version lacks the newer keys.
     std::vector<const Setting*> aFound;
+    bool foundHeight = false;
 
     for (auto& line : aLines)
     {
@@ -703,6 +886,7 @@ static void SaveValues()
             bHeight = pSetting != nullptr;
         }
 
+        foundHeight |= bHeight;
         if (pSetting && !bHeight)
             aFound.push_back(pSetting);
 
@@ -727,12 +911,9 @@ static void SaveValues()
 
     // A changed row with no line of its own gets one, as the last line of its section (a new section
     // at the end of the file if that is missing too), so a setting newer than the ini still sticks.
-    for (const auto& s : aSettings)
+    auto insertMissing = [&](const Setting& s, const char* key, bool height)
     {
-        if (!s.bChanged || s.eKind == Kind::Scale || std::find(aFound.begin(), aFound.end(), &s) != aFound.end())
-            continue;
-
-        const auto sNewLine = std::string(s.szKey) + " = " + ValueText(s);
+        const auto sNewLine = std::string(key) + " = " + ValueText(s, height);
         auto nInsert = aLines.size();
         auto bInSection = false;
         auto bHaveSection = false;
@@ -763,6 +944,15 @@ static void SaveValues()
         }
 
         aLines.insert(aLines.begin() + static_cast<std::ptrdiff_t>(nInsert), sNewLine);
+    };
+    for (const auto& s : aSettings)
+    {
+        if (!s.bChanged)
+            continue;
+        if (std::find(aFound.begin(), aFound.end(), &s) == aFound.end())
+            insertMissing(s, s.szKey, false);
+        if (s.eKind == Kind::Scale && !foundHeight)
+            insertMissing(s, "InternalResolutionY", true);
     }
 
     // Truncating in place lets the watcher read the ini half written and default the missing keys.
@@ -773,17 +963,40 @@ static void SaveValues()
     {
         std::ofstream out(temp, std::ios::trunc);
         if (!out)
-            return;
+            return false;
 
         for (const auto& line : aLines)
             out << line << "\n";
 
-        if (!out.flush())
-            return;
+        out.close();
+        if (!out)
+        {
+            DeleteFileW(temp.c_str());
+            return false;
+        }
     }
 
-    if (!MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-        std::filesystem::remove(temp);
+    if (MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        return true;
+    DeleteFileW(temp.c_str());
+    return false;
+}
+
+static bool SaveValues()
+{
+    if (!bDirty)
+        return true;
+    bSaveFailed = !WriteValues();
+    if (bSaveFailed)
+        return false;
+    bDirty = false;
+    for (auto& row : aSettings)
+    {
+        if (row.bChanged && std::strcmp(row.szKey, "EnhancedModels") == 0)
+            MongooseFixSettings.SetInt(PREF_MODELS, row.fValue != 0);
+        row.bChanged = false;
+    }
+    return true;
 }
 
 // Drawing
@@ -1057,6 +1270,8 @@ static void BuildEntries()
             continue;
         auto category = CategoryName(aSettings[i].szSection);
         const std::string_view key = aSettings[i].szKey;
+        if (key == "EnhancedModels" && !modelRender)
+            continue;
         if (key == "TextureMax" || key == "TexturePack")
             category = "Textures";
         if (key == "ProfileBackground" || key == "Cutscenes")
@@ -1281,13 +1496,14 @@ static void DrawPage(const Draw& d, float fMouseX, float fMouseY)
     if (key == "DirectXVersion") help = "DX9 enables effects and HD. Restart required";
     if (key == "MSAA") help = "High GPU cost. Restart. Try 2x first";
     if (key == "TextureMax") help = "Generated only. 2K saves memory. Restart";
-    if (key == "TexturePack") help = "DX9 for HD. Restart for Classic";
+    if (key == "EnhancedModels") help = "76 character models. Live on Apply";
+    if (key == "TexturePack") help = CanSwitchOverlays() ? "DX9: switch on Apply" : "Restart for texture changes";
     if (key == "AnisotropicFiltering") help = "Sharper distant detail. 4x is economical";
     if (key == "Shader" || key == "CRTGamma") help = "DX9 full screen pass. Off saves GPU time";
     if (key == "HudSize") help = "Requires HUD Scaling. Minimum is native size";
     if (focused >= 0 && std::string_view(aSettings[focused].szSection) == "Lighting")
         help = key.starts_with("Glow") ? "Extra DX9 glow. Strength 0 saves GPU time" : "DX9 colour pass. Neutral costs no extra pass";
-    const auto hint = restart && (!benchmark || bDirty)
+    const auto hint = bSaveFailed ? "Save failed - Enter retries, Esc cancels" : restart && (!benchmark || bDirty)
         ? (bDirty ? "Enter to apply, then restart for MSAA or detail" : "Restart to update MSAA or texture detail")
         : help;
     Text(d, 320.0f, fPanelY + fPanelH - 24.0f, hint, Black, true);
@@ -1342,7 +1558,7 @@ static bool bReplayingCursor = false;
 
 export bool MongooseMenuSuppressTile(void* pMaterial)
 {
-    return bPageOpen && !bReplayingCursor && pMaterial && pMaterial == pCursorMaterial;
+    return (bPageOpen || bPadInput.load()) && !bReplayingCursor && pMaterial && pMaterial == pCursorMaterial;
 }
 
 export void MongooseMenuNoteTile(void* pMaterial, float fX, float fY, float fXL, float fYL,
@@ -1542,6 +1758,25 @@ static Draw MakeDraw(void* pCanvas, void* pRoot)
     return d;
 }
 
+#include "campaign.inl"
+
+// XIII is printed on the board itself. Leave all unlockable slots native.
+static bool dossierOpen = false;
+static bool OnBoard(const char* page)
+{
+    return !std::strcmp(page, "XIIIMenuConspiracy");
+}
+
+static bool OnXIII(const Draw& d, float x, float y)
+{
+    return Inside(Authored(d, 332, 242, 64, 82), x, y);
+}
+
+static bool OnClose(const Draw& d, float x, float y)
+{
+    return Inside(Authored(d, 90, 317, 150, 25), x, y);
+}
+
 export void MongooseMenuDraw(void* pCanvas)
 {
     if (!pCanvas || !pDrawTileStretched)
@@ -1553,6 +1788,8 @@ export void MongooseMenuDraw(void* pCanvas)
         return;
 
     const auto szPage = ActivePageName(pRoot);
+    if (!OnBoard(szPage)) dossierOpen = false;
+    TrackCampaign(pCanvas,pRoot,!std::strcmp(szPage,"XIIIMenuSelectProfile"));
 
     BuildEntries();
 
@@ -1562,7 +1799,7 @@ export void MongooseMenuDraw(void* pCanvas)
         return;
 
     lastDraw = d;
-    onProfile = GalleryCount() > 0 && std::strcmp(szPage, "XIIIMenuSelectProfile") == 0;
+    onProfile = MongooseFixSettings.GetInt(PREF_TEXTUREPACK) == 2 && GalleryCount() > 0 && std::strcmp(szPage, "XIIIMenuSelectProfile") == 0;
     bOnPause = std::strcmp(szPage, "XIIIMenuInGame") == 0;
     bOnHost = bOnPause || std::strcmp(szPage, "XIIIMenuOptions") == 0;
 
@@ -1571,11 +1808,11 @@ export void MongooseMenuDraw(void* pCanvas)
 
     static auto fWasX = -1.0f;
     static auto fWasY = -1.0f;
-    bMouseMoved = fMouseX != fWasX || fMouseY != fWasY;
+    bMouseMoved = !bPadInput && (fMouseX != fWasX || fMouseY != fWasY);
     fWasX = fMouseX;
     fWasY = fMouseY;
 
-    if (!bPageOpen)
+    if (!bPageOpen && !bPadInput)
         NoteHotSpot(d, fMouseX, fMouseY);
 
     static auto nLastFocus = -1;
@@ -1606,6 +1843,34 @@ export void MongooseMenuDraw(void* pCanvas)
         return;
     }
 
+    if (OnBoard(szPage))
+    {
+        if (dossierOpen)
+        {
+            Box(d, 22, 185, 292, 174, Black);
+            Box(d, 19, 182, 290, 172, Navy);
+            Box(d, 22, 185, 284, 166, Ivory);
+            Box(d, 22, 185, 284, 27, Gold);
+            Text(d, 164, 190, "DOSSIER   /   XIII", Black, true);
+            Text(d, 34, 222, "Identity unknown", Navy);
+            Text(d, 34, 246, "Found on Brighton Beach.", Black);
+            Text(d, 34, 267, "No memory of his past.", Black);
+            Text(d, 34, 288, "One clue: a tattoo of XIII.", Black);
+            Box(d, 90, 317, 150, 25, OnClose(d, fMouseX, fMouseY) ? Gold : White);
+            Text(d, 165, 321, "Close [Esc]", Black, true);
+            // Keep the native card underneath if the optional HD artwork is missing.
+            if (fScreenW > 0 && fScreenH > 0)
+                GalleryPreview(OnClose(d, fMouseX, fMouseY) ? DossierHover : DossierNormal,
+                    {(19*d.fRatioX+d.fPillarX)/fScreenW, (182*d.fRatioY+d.fPillarY)/fScreenH,
+                     290*d.fRatioX/fScreenW, 172*d.fRatioY/fScreenH,
+                     bPadInput ? -1.0f : fMouseX/fScreenW, fMouseY/fScreenH});
+            DrawCursor(d, fMouseX, fMouseY);
+        }
+        else if (OnXIII(d, fMouseX, fMouseY))
+            Text(d, 94, 210, "Dossier [X]", Navy, true);
+        return;
+    }
+
     const auto bar = HelpBar(pCanvas);
 
     // The profile page leaves the left of its bar empty, so the build name goes there.
@@ -1626,16 +1891,16 @@ export void MongooseMenuDraw(void* pCanvas)
 
     // The in-game pause window leaves the top comic strip free. Use the full
     // viewport width, including the wings outside the centered 4:3 canvas.
-    if (bOnPause && GalleryCount() && fScreenW > 0 && fScreenH > 0)
-        GalleryPreview(PauseBanner, 0, 0, 1, (116.0f*d.fRatioY + d.fPillarY)/fScreenH,
-            bPadInput ? -1.0f : fMouseX/fScreenW, fMouseY/fScreenH);
+    if (bOnPause && MongooseFixSettings.GetInt(PREF_TEXTUREPACK) == 2 && GalleryCount() && fScreenW > 0 && fScreenH > 0)
+        GalleryPreview(PauseBanner, {0, 0, 1, (116.0f*d.fRatioY + d.fPillarY)/fScreenH,
+            bPadInput ? -1.0f : fMouseX/fScreenW, fMouseY/fScreenH});
 
     lastButton = ButtonRect(pCanvas);
 
     if (lastButton.fW <= bar.fH)
         return;
 
-    const auto bHover = Inside(lastButton, fMouseX - d.fPillarX, fMouseY - d.fPillarY);
+    const auto bHover = !bPadInput && Inside(lastButton, fMouseX - d.fPillarX, fMouseY - d.fPillarY);
 
     if (bMouseMoved)
         bButtonKeyFocus = false;
@@ -1707,6 +1972,24 @@ static bool HandleKey(void* pCanvas, int nKey, int nAction, float fDelta)
     const auto bRepeats = nKey == 0x25 || nKey == 0x26 || nKey == 0x27 || nKey == 0x28;
 
     auto pRoot = pCanvas ? RootWindow(pCanvas) : nullptr;
+
+    if (!bPageOpen && pRoot && !IsMouseAxis(nKey) && OnBoard(ActivePageName(pRoot)))
+    {
+        float x = -1, y = -1;
+        if (nKey == 1) MousePosition(pRoot, x, y);
+        if (dossierOpen)
+        {
+            if (nAction == nPress && (nKey == 0x1B || nKey == 0x08 || nKey == 0x58 ||
+                nKey == 0x0D || (nKey == 1 && OnClose(lastDraw, x, y))))
+                dossierOpen = false;
+            return true;
+        }
+        if (nKey == 0x58 || (nKey == 1 && OnXIII(lastDraw, x, y)))
+        {
+            if (nAction == nPress) dossierOpen = true;
+            return true;
+        }
+    }
 
     if (nKey == 1 && nAction != nHold)
         pDrag = nullptr;
@@ -1831,8 +2114,8 @@ static bool HandleKey(void* pCanvas, int nKey, int nAction, float fDelta)
     // Enter and the pad's A keep the changes, Escape and B throw them away, as the game's other
     // option pages do.
     case 0x0D:
-        SaveValues();
-        PlaySound(pCanvas, szSoundAccept);
+        if (SaveValues())
+            PlaySound(pCanvas, szSoundAccept);
         return true;
     case 0x1B:
     case 0x08:
@@ -1945,6 +2228,7 @@ static void Init()
         return;
     }
 
+    InitModels(hCore, hEngine);
     shKeyEvent = safetyhook::create_inline(pKeyEvent, KeyEvent);
 
     if (!shKeyEvent)

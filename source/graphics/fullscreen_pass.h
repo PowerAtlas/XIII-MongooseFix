@@ -3,6 +3,8 @@
 #include <d3d9.h>
 #include <stdint.h>
 
+#include "device_offset.h"
+
 namespace fullscreen
 {
     template<class T>
@@ -55,8 +57,7 @@ namespace fullscreen
         template<class Unsupported>
         bool Open(uint8_t* renderer, Unsupported unsupported)
         {
-            // UD3DRenderDevice, D3DDrv.dll: +0x66C IDirect3DDevice8*.
-            auto wrapper = *reinterpret_cast<IUnknown**>(renderer + 0x66C);
+            auto wrapper = *reinterpret_cast<IUnknown**>(renderer + renderDeviceDeviceOffset);
             if (!wrapper)
                 return false;
 

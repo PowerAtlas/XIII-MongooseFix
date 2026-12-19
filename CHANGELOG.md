@@ -1,0 +1,33 @@
+# Changelog
+
+## v2.3.0 — Preview baseline
+
+This line combines the work previously tested as separate RC2 and RC3 candidates. Changes below are cumulative relative to the original Mongoose Fix V1 release. The public ZIP ships the Win32 plugin, loader, settings and documentation. Content packs are separate.
+
+### Display and controls
+
+- Added graphics profiles, an independent HUD size slider, mouse interaction in settings, per-setting restart notices and a live F10 performance recommendation.
+- Reworked raw input buffering and controller handoff. Adjusted stick response, movement and look dead zones, layout handling and vibration. Added optional local SDL3 polling with XInput fallback.
+- Updated field-of-view handling, frame pacing and high-frame-rate movement. Restored off-screen sixth-sense markers when HUD scaling is enabled.
+- Improved high-resolution comic panels, flashback buffers and glow. The new FlashbackLayers setting scales extra monochrome passes and defaults to 40 percent. A value of 100 restores the original strength.
+
+### Rendering and performance
+
+- Fixed DX9 fog shader translation under Proton and avoided an unnecessary frame readback. Added a fallback when a device rejects the requested MSAA mode.
+- Added eight post-processing looks, including Soft Ink, alongside CRT gamma. Graphics profiles control filtering, MSAA, gamma, shader and generated texture detail.
+- Added on-demand DDS replacement with content-based keys, mip selection, bounded caches, eviction and pressure reporting. Reduced Wine upload spikes, added low-memory handling for AMD on Linux and protected replacement paths against invalid DDS data.
+- Added material-specific handling for beach surfaces, marble, comic coverage and character overlays. Scoped character matches by map to reduce replacement collisions.
+- Added optional frame logging, an offline Rust report tool and an experimental Rust policy build option.
+
+### Menus and optional content
+
+- Added a first XIII dossier on the Conspiracy board. The card works with native text if the high-resolution illustration is absent.
+- Added campaign-aware backgrounds with fixed or progress-based selection, persistent profile choices and separate artwork paths for gallery previews and pause banners. Map lookup covers 33 campaign entries including the opening prologue under Beach.
+- Added support for Classic, AI Upscaling and AI Generated texture sources, compatible live overlays, ammunition icons, optional enhanced models and per-movie VideoAI fallback.
+- Added offline installer source and checks for external content packs. The public plugin ZIP contains no game packages, replacement libraries, models or movies.
+
+### Builds and updates
+
+- The update check refreshes stale data in the background. Previously silenced versions stay quiet until a newer stable release appears.
+- VERSION supplies the plugin watermark, Windows file version, build and release tag. The updater compares all three numeric fields.
+- Added opt-in Git hooks for patch increments and versioned merges, plus CI checks for release tags, binary versions and ZIP contents.

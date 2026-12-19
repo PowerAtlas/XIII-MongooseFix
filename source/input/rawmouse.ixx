@@ -1,6 +1,7 @@
 module;
 
 #include <common.hxx>
+#include "raw_queue.inl"
 
 export module rawmouse;
 
@@ -8,6 +9,7 @@ import common;
 import settings;
 import logging;
 import display;
+import fov;
 
 // DirectInput feeds UPlayerInput::SmoothMouse, which averages frames, keeps a 0.07s tail and clamps
 // to +/-1, so flicks vanish and the feel follows the polling rate. Raw input instead: true counts,
@@ -29,29 +31,12 @@ static constexpr auto nKeyMiddleMouse = 4;
 static constexpr auto nKeyWheelUp = 0xEC;
 static constexpr auto nKeyWheelDown = 0xED;
 
-static constexpr auto nInputActionPress = 1;
-static constexpr auto nInputActionRelease = 3;
-
-// The menu moves per event, not per count: a frame summed into one event leaves the cursor
-// crawling. One event per packet, as DirectInput did. The player's counts still sum the same.
-struct InputEvent { int nKey; int nAction; float fDelta; };
-
 static std::mutex mutexEvents;
-static std::vector<InputEvent> aEvents;
-
-// Only so a stall cannot grow the queue; a frame never holds this many.
-static constexpr size_t nMaxQueued = 512;
-
-static void Queue(int nKey, int nAction, float fDelta)
-{
-    std::scoped_lock lock(mutexEvents);
-
-    if (aEvents.size() < nMaxQueued)
-        aEvents.push_back({ nKey, nAction, fDelta });
-}
+static RawQueue mouseQueue;
 
 // The FOV factor the player's axes are multiplied by, ours to write, the patch below points the
 // engine's FLD here. Gameplay only; the menu never runs that code.
+static float fBaseMouseScale = 1.0f;
 static float fPlayerMouseScale = 1.0f;
 
 // One count, both ends.
@@ -74,18 +59,18 @@ static SafetyHookInline shUpdateInput{};
 using fnCauseInputEvent = int(__thiscall*)(void*, int, int, float);
 static fnCauseInputEvent pCauseInputEvent = nullptr;
 
-static constexpr auto nInputActionAxis = 4;
+
 
 // Written while the setting is off, restored while it is on.
 static std::unique_ptr<raw_mem> patchSkipSmoothing;
 static std::unique_ptr<raw_mem> patchNoFovScaling;
 static std::vector<std::unique_ptr<raw_mem>> patchNoMenuDeadzone;
 
-// The pad's aTurn and aLookUp take this same factor, so the controller module divides it back out.
+// Cancel only the base sensitivity for pad input. Both devices retain camera compensation.
 // 0 while the patch is off, meaning the stock FOV factor still stands.
 export float PlayerAxisScale()
 {
-    return patchNoFovScaling ? fPlayerMouseScale : 0.0f;
+    return patchNoFovScaling ? fBaseMouseScale : 0.0f;
 }
 
 // Not the game's window: it owns that window procedure and recreates the window on a mode change,
@@ -120,18 +105,17 @@ static void QueueButtons(uint16_t nFlags, uint16_t nData)
 
     for (const auto& [nFlag, nKey] : aDown)
         if (nFlags & nFlag)
-            Queue(nKey, nInputActionPress, 0.0f);
+            mouseQueue.button(nKey, true);
 
     for (const auto& [nFlag, nKey] : aUp)
         if (nFlags & nFlag)
-            Queue(nKey, nInputActionRelease, 0.0f);
+            mouseQueue.button(nKey, false);
 
     // Wheel has no up and down of its own: press and release per notch.
     if (nFlags & RI_MOUSE_WHEEL)
     {
         const auto nKey = static_cast<int16_t>(nData) > 0 ? nKeyWheelUp : nKeyWheelDown;
-        Queue(nKey, nInputActionPress, 0.0f);
-        Queue(nKey, nInputActionRelease, 0.0f);
+        mouseQueue.wheel(nKey);
     }
 }
 
@@ -146,11 +130,12 @@ static LRESULT CALLBACK WndProc(HWND hWindow, UINT nMessage, WPARAM wParam, LPAR
             && input.header.dwType == RIM_TYPEMOUSE
             && (input.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) == 0)
         {
+            std::scoped_lock lock(mutexEvents);
             // Raw Y counts down as positive, the engine's axis counts up.
             if (input.data.mouse.lLastX)
-                Queue(nKeyMouseX, nInputActionAxis, static_cast<float>(input.data.mouse.lLastX));
+                mouseQueue.motion(nKeyMouseX, static_cast<float>(input.data.mouse.lLastX));
             if (input.data.mouse.lLastY)
-                Queue(nKeyMouseY, nInputActionAxis, static_cast<float>(-input.data.mouse.lLastY));
+                mouseQueue.motion(nKeyMouseY, -static_cast<float>(input.data.mouse.lLastY));
 
             QueueButtons(input.data.mouse.usButtonFlags, input.data.mouse.usButtonData);
         }
@@ -234,7 +219,8 @@ static void UpdatePlayerScale()
     const auto fDegreesPerPixel = MongooseFixSettings.GetFloat(PREF_FIELDOFVIEW) / static_cast<float>(nWidth);
     const auto fMatched = fMenuMouseSens * fMenuScale * fDegreesPerPixel / fYawPerCount;
 
-    fPlayerMouseScale = fMatched * MongooseFixSettings.GetFloat(PREF_MOUSESENSITIVITY);
+    fBaseMouseScale = fMatched * MongooseFixSettings.GetFloat(PREF_MOUSESENSITIVITY);
+    fPlayerMouseScale = fBaseMouseScale * CameraInputScale();
 }
 
 // Pad feed rides this hook rather than a second one on the same function.
@@ -242,6 +228,8 @@ export inline std::function<void(void*)> fnViewportInput;
 
 static void __fastcall UpdateInput(void* pThis, void*, int bIsMainViewport)
 {
+    if (bIsMainViewport)
+        fPlayerMouseScale = fBaseMouseScale * CameraInputScale();
     shUpdateInput.fastcall<void>(pThis, nullptr, bIsMainViewport);
 
     if (fnViewportInput)
@@ -250,18 +238,26 @@ static void __fastcall UpdateInput(void* pThis, void*, int bIsMainViewport)
     if (!pCauseInputEvent || !EnsureRawInput())
         return;
 
-    std::vector<InputEvent> aPending;
+    static thread_local std::vector<RawQueue::Event> aPending;
+    static thread_local bool draining = false, wasFocused = true;
+    if (draining) return;
+    if (!aPending.capacity()) aPending.reserve(RawQueue::limit);
+    const bool focused = ForegroundIsGame();
     {
         std::scoped_lock lock(mutexEvents);
-        aPending.swap(aEvents);
+        if (!focused && !wasFocused) return;
+        mouseQueue.drain(aPending, focused);
+        wasFocused = focused;
     }
 
     // Raw counts only. The menu scales by MenuMouseSens, the player by the factor above, the two
     // stay independent.
+    draining = true;
     for (const auto& event : aPending)
     {
         pCauseInputEvent(pThis, event.nKey, event.nAction, event.fDelta);
     }
+    draining = false;
 }
 
 static void InitWinDrv()

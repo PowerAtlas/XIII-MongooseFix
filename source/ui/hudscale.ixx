@@ -714,8 +714,8 @@ static void RestoreBox(uint8_t* pCanvas, const CanvasBox& saved)
     WriteBox(pCanvas, saved);
 }
 
-// Rendering a portal leaves the canvas set up for the camera's view, and the scene runs its own HUD
-// pass that ends by clearing the flag, so the rest of the outer HUD would go out unscaled.
+// The portal camera can run its own HUD at another height. Restore the outer
+// scale together with its canvas so labels and markers still use the same units.
 static SafetyHookInline shDrawPortalExec{};
 
 static void __fastcall DrawPortalExec(uint8_t* pCanvas, void*, void* pStack, void* pResult)
@@ -727,10 +727,12 @@ static void __fastcall DrawPortalExec(uint8_t* pCanvas, void*, void* pStack, voi
     }
 
     const auto saved = SaveBox(pCanvas);
+    const auto fOuterScale = fHudScale.load();
 
     shDrawPortalExec.thiscall<void>(pCanvas, pStack, pResult);
 
     WriteBox(pCanvas, saved);
+    fHudScale = fOuterScale;
     bHudPass = true;
 }
 
@@ -879,8 +881,11 @@ static float* SixSensePositions(uint8_t* pHud)
     return nOffset >= 0 ? reinterpret_cast<float*>(pHud + nOffset) : nullptr;
 }
 
+#include "ammo_icon.inl"
+
 static void __fastcall HudPostRender(uint8_t* pHud, void*, uint8_t* pCanvas)
 {
+    ammoVariant.store(AmmoVariantFor(pHud), std::memory_order_relaxed);
 
     // The HUD lays out against the whole screen, so inside the interface pass the real values go
     // back for its length.

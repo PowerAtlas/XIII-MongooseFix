@@ -11,6 +11,7 @@
 #include <cmath>
 #include "beach_material.hpp"
 #include "shore_pass.inl"
+#include "marble_pass.inl"
 #include <assert.h>
 
 struct VertexShaderInfo
@@ -951,6 +952,7 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::GetTexture(DWORD Stage, IDirect3DBase
 }
 HRESULT STDMETHODCALLTYPE Direct3DDevice8::SetTexture(DWORD Stage, IDirect3DBaseTexture8 *pTexture)
 {
+    if (!Stage) SetMarbleCandidate(false);
 	if (pTexture == nullptr)
 		return ProxyInterface->SetTexture(Stage, nullptr);
 
@@ -1135,6 +1137,7 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::DrawPrimitive(D3DPRIMITIVETYPE Primit
 {
 	ApplyClipPlanes();
 	ShorePass shore(ProxyInterface);
+    MarblePass marble(ProxyInterface);
 	ProxyInterface->DrawPrimitive(PrimitiveType, StartVertex, PrimitiveCount);
 	return D3D_OK;
 }
@@ -1142,6 +1145,7 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::DrawIndexedPrimitive(D3DPRIMITIVETYPE
 {
 	ApplyClipPlanes();
 	ShorePass shore(ProxyInterface);
+    MarblePass marble(ProxyInterface);
 	ProxyInterface->DrawIndexedPrimitive(PrimitiveType, CurrentBaseVertexIndex, MinIndex, NumVertices, StartIndex, PrimitiveCount);
 	return D3D_OK;
 }
@@ -1149,6 +1153,7 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::DrawPrimitiveUP(D3DPRIMITIVETYPE Prim
 {
 	ApplyClipPlanes();
 	ShorePass shore(ProxyInterface);
+    MarblePass marble(ProxyInterface);
 	ProxyInterface->DrawPrimitiveUP(PrimitiveType, PrimitiveCount, pVertexStreamZeroData, VertexStreamZeroStride);
 	return D3D_OK;
 }
@@ -1156,6 +1161,7 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::DrawIndexedPrimitiveUP(D3DPRIMITIVETY
 {
 	ApplyClipPlanes();
 	ShorePass shore(ProxyInterface);
+    MarblePass marble(ProxyInterface);
 	ProxyInterface->DrawIndexedPrimitiveUP(PrimitiveType, MinVertexIndex, NumVertexIndices, PrimitiveCount, pIndexData, IndexDataFormat, pVertexStreamZeroData, VertexStreamZeroStride);
 	return D3D_OK;
 }

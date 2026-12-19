@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+# Older branches in the same clone may predate versioning.
+if git ls-files --error-unmatch VERSION >/dev/null 2>&1; then
+    exec python3 tools/version.py "$@"
+fi

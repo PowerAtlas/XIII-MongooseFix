@@ -10,6 +10,15 @@
 #include "d3d8.hpp"
 #include "interface_query.hpp"
 
+// Environment flags shared by several d3d8to9 sources, so each name is read in one place.
+// EnvSet: any non-empty value enables (MONGOOSE_SCENE_PROBE). EnvOn: exactly "1" (the rest).
+inline bool EnvSet(const char *szName) { return GetEnvironmentVariableA(szName, nullptr, 0) > 0; }
+inline bool EnvOn(const char *szName)
+{
+	char value[2]{};
+	return GetEnvironmentVariableA(szName, value, sizeof(value)) == 1 && value[0] == '1';
+}
+
 class Direct3D8 : public IDirect3D8
 {
 	Direct3D8(const Direct3D8 &) = delete;

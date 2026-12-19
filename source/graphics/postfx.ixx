@@ -13,6 +13,7 @@ export module postfx;
 import common;
 import settings;
 import logging;
+import crtgamma;
 
 // The "Shader" setting: one full-screen HLSL pass over the finished frame, picked from the presets in
 // postfx_shaders.h. 0 is off, n is preset n - 1. Runs after the scaling pass and after CRT Gamma, so it
@@ -144,8 +145,10 @@ static bool BuildTargets(IDirect3DDevice9* pDev, const D3DSURFACE_DESC& back, in
 {
     ReleasePostFX();
 
-    if (FAILED(pDev->CreateTexture(back.Width, back.Height, 1, D3DUSAGE_RENDERTARGET, back.Format,
-            D3DPOOL_DEFAULT, &pCopy, nullptr)) || !pCopy
+    pCopy = ShareGammaCopy(pDev, back);
+    if (pCopy) LogInfo("Shader: shared CRT scratch target");
+    if ((!pCopy && FAILED(pDev->CreateTexture(back.Width, back.Height, 1, D3DUSAGE_RENDERTARGET, back.Format,
+            D3DPOOL_DEFAULT, &pCopy, nullptr))) || !pCopy
         || FAILED(pCopy->GetSurfaceLevel(0, &pCopySurface)) || !pCopySurface)
     {
         ReleasePostFX();
@@ -223,6 +226,10 @@ static void DrawQuad(IDirect3DDevice9* pDev)
 // Called by display inside its UD3DRenderDevice::Present hook, after PresentCRTGamma.
 export void PresentPostFX(uint8_t* pRenderDevice)
 {
+    // nWanted encodes preset plus glow flag: 1..nPostFXPresets is the plain preset,
+    // adding nPostFXPresets + 1 selects the same preset with EXTRA_GLOW, and the double
+    // sentinel 2 * (nPostFXPresets + 1) is grading only (preset 0, no glow). BuildShader
+    // decodes the preset with a modulo and compiles the glow taps away at strength zero.
     auto nWanted = std::clamp(nPreset.load(), 0, nPostFXPresets);
     if (nGlowStrength > 0)
         nWanted += nPostFXPresets + 1;

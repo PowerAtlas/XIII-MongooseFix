@@ -1,6 +1,7 @@
 module;
 
 #include <common.hxx>
+#include <graphics/device_offset.h>
 #include <dwmapi.h>
 
 #pragma comment(lib, "dwmapi.lib")
@@ -28,7 +29,6 @@ static constexpr auto nOffsetMaxAnisotropy = 0x178;
 static constexpr auto nOffsetRefreshRate = 0x660;
 static constexpr auto nOffsetSizeX = 0x658;
 static constexpr auto nOffsetSizeY = 0x65C;
-static constexpr auto nOffsetDevice = 0x66C;
 
 // UD3DRenderDevice::Lock builds its D3DVIEWPORT8 straight off the UViewport it is handed
 // (X +0x90, Y +0x94, Width +0x88, Height +0x8C) and asserts when SetViewport refuses the rect.
@@ -59,7 +59,7 @@ export std::atomic<int> nBackBufferHeight = 0;
 
 export void* GetD3DDevice()
 {
-    return pRenderDevice ? *reinterpret_cast<void**>(pRenderDevice + nOffsetDevice) : nullptr;
+    return pRenderDevice ? *reinterpret_cast<void**>(pRenderDevice + renderDeviceDeviceOffset) : nullptr;
 }
 
 // Output size, read before internalres stamps the render size over SizeX/SizeY. What a render

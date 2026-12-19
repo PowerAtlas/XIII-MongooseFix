@@ -51,8 +51,20 @@ static int64_t QpcFreq()
     return liFreq.QuadPart;
 }
 
+#ifdef MONGOOSE_FRAME_POLICY
+extern "C" uint32_t __cdecl mongoose_timer_delay(uint32_t);
+static HANDLE frameTimer = nullptr;
+#endif
+
 static void PaceFrame(int nFps)
 {
+    static int64_t nNextFrame = 0;
+    static int lastCap = 0;
+    if (lastCap != nFps)
+    {
+        lastCap = nFps;
+        nNextFrame = 0;
+    }
     if (nFps <= 0)
         return;
 
@@ -62,14 +74,13 @@ static void PaceFrame(int nFps)
     QueryPerformanceCounter(&liNow);
 
     // First frame, or a stall long enough that catching up would run free: start over.
-    static int64_t nNextFrame = 0;
     if (nNextFrame == 0 || liNow.QuadPart > nNextFrame + nPeriod)
     {
         nNextFrame = liNow.QuadPart + nPeriod;
         return;
     }
 
-    // Sleep the bulk, spin the last millisecond. Sleep alone cannot land on a frame boundary.
+    // Use a high-resolution relative wait when available, then recheck QPC.
     for (;;)
     {
         QueryPerformanceCounter(&liNow);
@@ -77,6 +88,17 @@ static void PaceFrame(int nFps)
         if (nLeft <= 0)
             break;
 
+#ifdef MONGOOSE_FRAME_POLICY
+        if (frameTimer && nLeft <= QpcFreq())
+        {
+            const auto delay = mongoose_timer_delay(static_cast<uint32_t>(nLeft * 1000000 / QpcFreq()));
+            LARGE_INTEGER due{};
+            due.QuadPart = -static_cast<int64_t>(delay);
+            if (delay && SetWaitableTimer(frameTimer, &due, 0, nullptr, nullptr, FALSE)
+                && WaitForSingleObject(frameTimer, delay / 10000 + 5) == WAIT_OBJECT_0)
+                continue;
+        }
+#endif
         const auto nMs = (nLeft * 1000) / QpcFreq();
         if (nMs > 1)
             Sleep(static_cast<DWORD>(nMs - 1));
@@ -114,6 +136,15 @@ static void InitEngine()
     }
 
     // Whole milliseconds are all the fallback Sleep can do; without this it is ~15.6.
+#ifdef MONGOOSE_FRAME_POLICY
+    frameTimer = CreateWaitableTimerExW(nullptr, nullptr, 0x2 /* HIGH_RESOLUTION */,
+        TIMER_MODIFY_STATE | SYNCHRONIZE);
+    if (frameTimer)
+    {
+        LogInfo("Frame pacing: high resolution timer");
+        MongooseFix::onShutdownEvent() += []() { CloseHandle(frameTimer); frameTimer = nullptr; };
+    }
+#endif
     timeBeginPeriod(1);
     MongooseFix::onShutdownEvent() += []() { timeEndPeriod(1); };
 

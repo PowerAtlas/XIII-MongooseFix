@@ -2,11 +2,8 @@
 // the engine caches its stage state. Mark only generated objects, not wrappers.
 namespace {
 constexpr GUID shoreTag{0x2ba6d680,0xfbaa,0x443c,{0x8e,0x73,0x21,0xd4,0xba,0x60,0xe5,0x06}};
-const bool probeShore = GetEnvironmentVariableA("MONGOOSE_SCENE_PROBE",nullptr,0)>0;
-const bool shoreEnabled = [] {
-    char value[2]{};
-    return GetEnvironmentVariableA("MONGOOSE_SHORE",value,2)==1 && value[0]=='1';
-}();
+const bool probeShore = EnvSet("MONGOOSE_SCENE_PROBE");
+const bool shoreEnabled = EnvOn("MONGOOSE_SHORE");
 }
 
 void MarkShore(IDirect3DTexture9 *texture, uint64_t key)
@@ -14,6 +11,8 @@ void MarkShore(IDirect3DTexture9 *texture, uint64_t key)
     if ((!shoreEnabled && !probeShore) || !texture)
         return;
     auto kind = MaterialFor(key);
+    // 0x318AB160747C9E1F also appears in tools/strand_export.py; tests/test_shared_constants.py
+    // fails if the two drift apart.
     if (probeShore && (key == 0x318AB160747C9E1Full || key == 0x563DBFBF28E1A578ull))
         kind = BeachMaterial::Actor;
     if (kind != BeachMaterial::Original)
