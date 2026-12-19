@@ -368,9 +368,11 @@ void SelectCast(const char* map)
 }
 
 // Stock textures that share one generated picture: the key on the left draws the file of the key
-// on the right, so the picture ships once. The Video Options panel uses the Difficulty artwork.
+// on the right, so the picture ships once. Video Options shows the Difficulty Jones; its shadow
+// tile is cut differently (256x256 against 256x128) and ships as its own file.
 static constexpr struct { uint64_t key, source; } generatedAliases[] = {
-    {0xBAECCB93279F6EB1ull, 0xAE4C36D2CBF47508ull}, // videodecor1 -> difficultydecor2
+    {0x9E3B1C4F7F91B7C1ull, 0xF77888BA8C96F42Dull}, // videojones01A -> difficultyjones01A
+    {0x4839C82CED98B23Eull, 0xDD54227D6831C644ull}, // videojones02A -> difficultyjones02A
 };
 
 size_t IndexGenerated(const std::wstring &folder)

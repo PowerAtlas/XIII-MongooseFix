@@ -9,6 +9,7 @@ import common;
 import settings;
 import logging;
 import dx9;
+import internalres;
 
 // The renderer never asks for a multisampled back buffer, so the request is written into the
 // present parameters on their way into CreateDevice and Reset.
@@ -134,7 +135,10 @@ static int WantedSamples()
     if (!bReadPixelsHooked || bFailed.load())
         return 0;
 
-    if (MongooseFixSettings.GetInt(PREF_INTERNALRESX) != 0 || MongooseFixSettings.GetInt(PREF_INTERNALRESY) != 0)
+    // The size the Video Options list picked counts as well as the ini's.
+    int nInternalX = 0, nInternalY = 0;
+    InternalResWanted(nInternalX, nInternalY);
+    if (nInternalX > 0 && nInternalY > 0)
     {
         if (IsDX9Active())
             return 0;

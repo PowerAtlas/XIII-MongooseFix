@@ -7,6 +7,7 @@ export module blurfix;
 import common;
 import settings;
 import logging;
+import internalres;
 
 // Blur and sharpen render the frame into an offscreen target, blur it, stretch it back. D3DDrv
 // creates that target flat 512x512, one buffer pixel per five screen pixels at 2560x1440, hence
@@ -85,8 +86,8 @@ static void __fastcall CreateEffectBuffers(uint8_t* pThis, void*)
 
     // Runs inside SetRes, before the internal size is stamped over SizeX/SizeY, so the setting is
     // the only source. The effect pass follows the frame, not the window.
-    const auto nInternalX = MongooseFixSettings.GetInt(PREF_INTERNALRESX);
-    const auto nInternalY = MongooseFixSettings.GetInt(PREF_INTERNALRESY);
+    int nInternalX = 0, nInternalY = 0;
+    InternalResWanted(nInternalX, nInternalY);
     if (nInternalX > 0 && nInternalY > 0)
     {
         nWidth = nInternalX;

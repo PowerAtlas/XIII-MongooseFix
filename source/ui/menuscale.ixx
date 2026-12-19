@@ -939,6 +939,69 @@ static constexpr auto nOffsetBoolBitMask = 0x64;    // UBoolProperty
 static constexpr auto nOffsetClassDefaults = 0xD8;  // UClass, TArray<BYTE>
 
 static StaticFindObject_t pStaticFindObject = nullptr;
+
+// XIIIMenuSkill.Paint wraps the skill text into lines and places line V at
+//
+//   SetPos(50*fRatioX, (360*fRatioY + (H*V)*fRatioY)*fScale)      every line but the last
+//   SetPos(50*fRatioX, (350*fRatioY +  H   *fRatioY)*fScale)      the last
+//
+// H is measured, so already screen pixels: at 3840x2160 the second line lands ~4.5 lines down,
+// under the help bar. The fRatioY on H becomes 1.0, the shape and size of every other repair here.
+// Only an operand that really is fRatioY is touched; the name is asked of the property itself.
+//
+//   AB AB AB 00 <H> 39 3F 00 <V> 16 01 <fRatioY> 16 01 <fScale> 16      line V
+//   AB AB 00 <H> 01 <fRatioY> 16 01 <fScale> 16                         last line
+static bool IsRatioY(const uint8_t* pOperand)
+{
+    if (!pGetFullName)
+        return false;
+    const auto pProperty = *reinterpret_cast<void* const*>(pOperand);
+    if (!pProperty)
+        return false;
+    char szName[1024]{};
+    pGetFullName(pProperty, szName);
+    const auto nLength = std::strlen(szName);
+    return nLength >= 8 && std::strcmp(szName + nLength - 8, ".fRatioY") == 0;
+}
+
+static int NeutraliseSkillPitch(uint8_t* pScript, int nSize)
+{
+    const auto cOne = FloatConst(1.0f);
+    auto nCount = 0;
+
+    for (auto i = 0; i + 28 <= nSize; i++)
+    {
+        auto p = pScript + i;
+        uint8_t* pRatio = nullptr;
+        auto nLength = 0;
+
+        if (p[0] == nMultiplyFloat && p[1] == nMultiplyFloat && p[2] == nMultiplyFloat
+            && p[3] == nLocalVariable && p[8] == aCastByte[0] && p[9] == aCastByte[1]
+            && p[10] == nLocalVariable && p[15] == nEndFunctionParms
+            && p[16] == nInstanceVariable && p[21] == nEndFunctionParms
+            && p[22] == nInstanceVariable && p[27] == nEndFunctionParms)
+        {
+            pRatio = p + 16;
+            nLength = 28;
+        }
+        else if (p[0] == nMultiplyFloat && p[1] == nMultiplyFloat
+            && p[2] == nLocalVariable && p[7] == nInstanceVariable && p[12] == nEndFunctionParms
+            && p[13] == nInstanceVariable && p[18] == nEndFunctionParms)
+        {
+            pRatio = p + 7;
+            nLength = 19;
+        }
+
+        if (!pRatio || !IsRatioY(pRatio + 1))
+            continue;
+
+        injector::WriteMemoryRaw(pRatio, const_cast<uint8_t*>(cOne.aBytes), nConstSize, true);
+        i += nLength - 1;
+        nCount++;
+    }
+
+    return nCount;
+}
 static IsChildOf_t pIsChildOf = nullptr;
 static void* pUClassClass = nullptr;
 static void*** pppObjects = nullptr;
@@ -1460,6 +1523,14 @@ static void __fastcall FunctionPostLoad(uint8_t* pFunction, void*)
 
     if (std::strstr(szFullName, ".XIIIMenuInGame.SetObjectives"))
         nTotal += NeutraliseLinePitch(pScript, nSize);
+
+    if (std::strstr(szFullName, ".XIIIMenuSkill.Paint"))
+    {
+        const auto nFixed = NeutraliseSkillPitch(pScript, nSize);
+        if (nFixed != 2)
+            LogWarn("MenuScale: XIIIMenuSkill.Paint line pitch, {} of 2 sites", nFixed);
+        nTotal += nFixed;
+    }
 
     // Every menu page that measures its own text. Shapes are specific and each gated on the local
     // really holding a measurement, so the whole package can be swept.
