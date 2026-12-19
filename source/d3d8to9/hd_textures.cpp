@@ -367,10 +367,19 @@ void SelectCast(const char* map)
                      !std::strcmp(map, "plage01") ? Cast::Beach : Cast::Default);
 }
 
+// Stock textures that share one generated picture: the key on the left draws the file of the key
+// on the right, so the picture ships once. The Video Options panel uses the Difficulty artwork.
+static constexpr struct { uint64_t key, source; } generatedAliases[] = {
+    {0xBAECCB93279F6EB1ull, 0xAE4C36D2CBF47508ull}, // videodecor1 -> difficultydecor2
+};
+
 size_t IndexGenerated(const std::wstring &folder)
 {
 	std::lock_guard lock(mHD);
 	IndexFiles(folder, true);
+	for (const auto &alias : generatedAliases)
+		if (const auto it = generated.files.find(alias.source); it != generated.files.end())
+			generated.files.insert_or_assign(alias.key, it->second);
 	const auto count = generated.files.size();
     for (unsigned i = 0; i < std::size(castKeys); ++i)
     {

@@ -4,6 +4,8 @@
 
 - Redrew Jones for the default profile background and the difficulty menu. The floor shadow now joins both boots across the original texture tiles.
 - Kept the mouse pointer above profile arrows, delete controls and restart notices.
+- Video Options: the Resolution list offers render resolutions from 360p to 2160p in the screen's aspect. A pick applies at once and is kept for the next start.
+- Video Options shows the Difficulty artwork, shipped once.
 
 ## v2.3.3
 
