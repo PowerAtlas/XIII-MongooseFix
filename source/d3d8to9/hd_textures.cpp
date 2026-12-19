@@ -686,7 +686,7 @@ HRESULT BindReplacement(IDirect3DDevice9 *device, DWORD stage, uint64_t key, IDi
                     image = Lookup(generated, device, castBase + i);
                     break;
                 }
-        if (!image && part < 0 && artwork)
+        if (!image && artwork && (part < 0 || selectedBackground.load() == 0))
 			image = Lookup(generated, device, key);
 		if (!image && (mode == TextureMode::Upscale || mode == TextureMode::LegacyCombined))
 			image = Lookup(hd, device, key);

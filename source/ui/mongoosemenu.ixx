@@ -1,6 +1,7 @@
 module;
 
 #include <common.hxx>
+#include "story_progress.h"
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
@@ -1760,8 +1761,58 @@ static Draw MakeDraw(void* pCanvas, void* pRoot)
 
 #include "campaign.inl"
 
-// XIII is printed on the board itself. Leave all unlockable slots native.
-static bool dossierOpen = false;
+using DossierCard = StoryProgress::Card;
+static DossierCard dossier = DossierCard::Closed;
+
+static void* MenuPage(void* root)
+{
+    auto field = Field(root, "ActivePage");
+    return field ? Read<void*>(field, 0) : nullptr;
+}
+
+#include "profile_delete.inl"
+
+static int StoryMap(void* page)
+{
+    auto field = Field(page, "NbMap");
+    return field ? Read<int>(field, 0) : -1;
+}
+
+// Limit the native animation before Paint chooses its case. Timer and
+// InternalOnKeyEvent both advance ImageNb, including when skipping panels.
+export void MongooseStoryProgress(void* canvas)
+{
+    auto page = MenuPage(RootWindow(canvas));
+    const int number = IsA(page, "XIIIMenuStory3") ? 3 :
+                       IsA(page, "XIIIMenuStory4") ? 4 : 0;
+    if (!number) return;
+    auto step = static_cast<int*>(Field(page, "ImageNb"));
+    if (!step) return;
+    const int native = StoryMap(page);
+    const int map = StoryProgress::storyMap(native, CurrentStoryChapter());
+    // Keep the native timer and Enter handler on the same transient page map.
+    if (map != native) *static_cast<int*>(Field(page, "NbMap")) = map;
+    const int last = StoryProgress::lastStep(number, map);
+    static int previousPage = 0, previousMap = -1;
+    if (previousPage != number || previousMap != map)
+    {
+        LogInfo("Story: page={} native={} map={} limit={}", number, native, map, last);
+        previousPage = number;
+        previousMap = map;
+    }
+    if (last >= 0 && *step >= last)
+    {
+        *step = last;
+        SetBool(page, "bPageShowNext", false);
+    }
+}
+
+static bool OnXVII(const Draw& d, float x, float y)
+{
+    // Native DocXButton[16], second column in the last row.
+    return Inside(Authored(d, 255, 344, 63, 82), x, y);
+}
+
 static bool OnBoard(const char* page)
 {
     return !std::strcmp(page, "XIIIMenuConspiracy");
@@ -1777,6 +1828,27 @@ static bool OnClose(const Draw& d, float x, float y)
     return Inside(Authored(d, 90, 317, 150, 25), x, y);
 }
 
+// Keep the native combo's bounds, focus and input handling. Paint the two
+// available directions like the other comic controls on the 640x480 page.
+static void ProfileArrows(const Draw& d, void* root, float mouseX, float mouseY)
+{
+    auto field = Field(MenuPage(root), "ProfileCombo");
+    auto combo = field ? Read<void*>(field, 0) : nullptr;
+    if (!IsA(combo, "XIIIComboControl")) return;
+    auto items = Field(combo, "Items");
+    auto index = Field(combo, "Index");
+    if (!items || !index) return;
+    const int count = Read<int>(items, 4), selected = Read<int>(index, 0);
+    if (count < 2 || selected < 0 || selected >= count) return;
+    auto arrow = [&](float x, const char* symbol) {
+        const bool hot = Inside(Authored(d, x, 201, 20, 30), mouseX, mouseY);
+        Box(d, x, 201, 20, 30, hot ? Gold : White);
+        Text(d, x + 10, 207, symbol, Black, true);
+    };
+    if (selected > 0) arrow(283, "<");
+    if (selected + 1 < count) arrow(496, ">");
+}
+
 export void MongooseMenuDraw(void* pCanvas)
 {
     if (!pCanvas || !pDrawTileStretched)
@@ -1788,7 +1860,8 @@ export void MongooseMenuDraw(void* pCanvas)
         return;
 
     const auto szPage = ActivePageName(pRoot);
-    if (!OnBoard(szPage)) dossierOpen = false;
+    if (std::strcmp(szPage, "XIIIMenuSelectProfile")) ProfileDelete::pending.clear();
+    if (!OnBoard(szPage)) dossier = DossierCard::Closed;
     TrackCampaign(pCanvas,pRoot,!std::strcmp(szPage,"XIIIMenuSelectProfile"));
 
     BuildEntries();
@@ -1799,7 +1872,8 @@ export void MongooseMenuDraw(void* pCanvas)
         return;
 
     lastDraw = d;
-    onProfile = MongooseFixSettings.GetInt(PREF_TEXTUREPACK) == 2 && GalleryCount() > 0 && std::strcmp(szPage, "XIIIMenuSelectProfile") == 0;
+    onProfile = MongooseFixSettings.GetInt(PREF_TEXTUREPACK) == 2 && GalleryCount() > 0 &&
+        std::strcmp(szPage, "XIIIMenuSelectProfile") == 0 && !ProfileDelete::Editing(pRoot);
     bOnPause = std::strcmp(szPage, "XIIIMenuInGame") == 0;
     bOnHost = bOnPause || std::strcmp(szPage, "XIIIMenuOptions") == 0;
 
@@ -1843,23 +1917,58 @@ export void MongooseMenuDraw(void* pCanvas)
         return;
     }
 
+    if (std::strcmp(szPage, "XIIIMenuStory4") == 0)
+    {
+        auto page = MenuPage(pRoot);
+        auto step = static_cast<int*>(Field(page, "ImageNb"));
+        if (StoryMap(page) >= 14 && step && *step >= 0)
+        {
+            Box(d, 210, 282, 116, 22, Black);
+            Box(d, 211, 283, 114, 20, White);
+            Text(d, 268, 284, "Dr. Johansson", Black, true);
+        }
+        return;
+    }
+
     if (OnBoard(szPage))
     {
-        if (dossierOpen)
+        auto page = MenuPage(pRoot);
+        const int map = StoryMap(page);
+        if (dossier == DossierCard::XVII && !StoryProgress::kimKnown(map)) dossier = DossierCard::Closed;
+        if (dossier != DossierCard::Closed)
         {
             Box(d, 22, 185, 292, 174, Black);
             Box(d, 19, 182, 290, 172, Navy);
             Box(d, 22, 185, 284, 166, Ivory);
             Box(d, 22, 185, 284, 27, Gold);
-            Text(d, 164, 190, "DOSSIER   /   XIII", Black, true);
-            Text(d, 34, 222, "Identity unknown", Navy);
-            Text(d, 34, 246, "Found on Brighton Beach.", Black);
-            Text(d, 34, 267, "No memory of his past.", Black);
-            Text(d, 34, 288, "One clue: a tattoo of XIII.", Black);
+            const bool kim = dossier == DossierCard::XVII;
+            const bool original = !kim && !StoryProgress::replacementKnown(map);
+            Text(d, 164, 190, kim ? "DOSSIER   /   XVII" : "DOSSIER   /   XIII", Black, true);
+            if (kim)
+            {
+                Text(d, 34, 222, "Kim Rowland", Navy);
+                Text(d, 34, 246, "Steve Rowland's widow.", Black);
+                Text(d, 34, 267, "Her number in the", Black);
+                Text(d, 34, 288, "conspiracy is XVII.", Black);
+            }
+            else if (!original)
+            {
+                Text(d, 34, 222, "Steve Rowland", Navy);
+                Text(d, 34, 246, "The original XIII is dead.", Black);
+                Text(d, 34, 267, "Another man has taken", Black);
+                Text(d, 34, 288, "his place as XIII.", Black);
+            }
+            else
+            {
+                Text(d, 34, 222, "Identity unknown", Navy);
+                Text(d, 34, 246, "Found on Brighton Beach.", Black);
+                Text(d, 34, 267, "No memory of his past.", Black);
+                Text(d, 34, 288, "One clue: a tattoo of XIII.", Black);
+            }
             Box(d, 90, 317, 150, 25, OnClose(d, fMouseX, fMouseY) ? Gold : White);
             Text(d, 165, 321, "Close [Esc]", Black, true);
             // Keep the native card underneath if the optional HD artwork is missing.
-            if (fScreenW > 0 && fScreenH > 0)
+            if (original && fScreenW > 0 && fScreenH > 0)
                 GalleryPreview(OnClose(d, fMouseX, fMouseY) ? DossierHover : DossierNormal,
                     {(19*d.fRatioX+d.fPillarX)/fScreenW, (182*d.fRatioY+d.fPillarY)/fScreenH,
                      290*d.fRatioX/fScreenW, 172*d.fRatioY/fScreenH,
@@ -1868,21 +1977,28 @@ export void MongooseMenuDraw(void* pCanvas)
         }
         else if (OnXIII(d, fMouseX, fMouseY))
             Text(d, 94, 210, "Dossier [X]", Navy, true);
+        else if (StoryProgress::kimKnown(map) && OnXVII(d, fMouseX, fMouseY))
+            Text(d, 94, 210, "Dossier [K]", Navy, true);
         return;
     }
 
     const auto bar = HelpBar(pCanvas);
 
-    // The profile page leaves the left of its bar empty, so the build name goes there.
+    // The name editor uses the left of the bar for its native Back hint.
     if (std::strcmp(szPage, "XIIIMenuSelectProfile") == 0)
     {
-        if (onProfile)
+        if (ProfileDelete::Editing(pRoot)) return;
+        ProfileArrows(d, pRoot, fMouseX, fMouseY);
+        ProfileDelete::Paint(d, pRoot, fMouseX, fMouseY);
+        if (onProfile && !ProfileDelete::Removed(SelectedProfile(pRoot)))
         {
             const bool hot = Inside(Authored(d, 242, 445, 156, 26), fMouseX, fMouseY);
             Box(d, 242, 445, 156, 26, hot ? Grey : White);
             Text(d, 320, 450, "Background [B]", Black, true);
         }
         Text(d, bar.fX / d.fRatioX, (bar.fY + bar.fH * 0.25f) / d.fRatioY, szWatermark, Grey);
+        // Replay the native pointer above every custom profile control.
+        DrawCursor(d, fMouseX, fMouseY);
         return;
     }
 
@@ -1973,20 +2089,31 @@ static bool HandleKey(void* pCanvas, int nKey, int nAction, float fDelta)
 
     auto pRoot = pCanvas ? RootWindow(pCanvas) : nullptr;
 
+    if (!bPageOpen && pRoot && !IsMouseAxis(nKey) &&
+        !std::strcmp(ActivePageName(pRoot), "XIIIMenuSelectProfile") &&
+        ProfileDelete::Key(pRoot, nKey, nAction == nPress))
+        return true;
+
     if (!bPageOpen && pRoot && !IsMouseAxis(nKey) && OnBoard(ActivePageName(pRoot)))
     {
         float x = -1, y = -1;
         if (nKey == 1) MousePosition(pRoot, x, y);
-        if (dossierOpen)
+        if (dossier != DossierCard::Closed)
         {
-            if (nAction == nPress && (nKey == 0x1B || nKey == 0x08 || nKey == 0x58 ||
+            if (nAction == nPress && (nKey == 0x1B || nKey == 0x08 || nKey == 0x58 || nKey == 0x4B ||
                 nKey == 0x0D || (nKey == 1 && OnClose(lastDraw, x, y))))
-                dossierOpen = false;
+                dossier = DossierCard::Closed;
             return true;
         }
-        if (nKey == 0x58 || (nKey == 1 && OnXIII(lastDraw, x, y)))
+        auto page = MenuPage(pRoot);
+        auto buttons = nKey == 13 ? Field(page, "DocXButton") : nullptr;
+        auto focus = buttons ? FocusedControl(pRoot) : nullptr;
+        const auto choice = StoryProgress::select(StoryMap(page), nKey,
+            nKey == 1 ? OnXIII(lastDraw, x, y) : focus && focus == Read<void*>(buttons, 12*sizeof(void*)),
+            nKey == 1 ? OnXVII(lastDraw, x, y) : focus && focus == Read<void*>(buttons, 16*sizeof(void*)));
+        if (choice != DossierCard::Closed)
         {
-            if (nAction == nPress) dossierOpen = true;
+            if (nAction == nPress) dossier = choice;
             return true;
         }
     }

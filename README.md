@@ -90,7 +90,7 @@ Use the pause shortcut or **Options → Mongoose Fix Settings**. Select a row wi
 | Tune the mouse | Change sensitivity and smoothing. Raw input handling addresses high polling rates and sensitivity changes with FOV. |
 | Play with a pad | XInput, vibration, look sensitivity, radial dead zones and four Xbox layouts. For optional SDL3 support supply a compatible x86 DLL at `system/plugins/Gamepad/SDL3.dll`. XInput remains available. |
 | Start quickly | Skip Intro bypasses the opening logos. Allow Cheats enables console cheats and defaults to off. |
-| Read the first dossier | On the Conspiracy board, click XIII or press **X**. Close with Esc. Native text works without the optional HD card. This preview includes only XIII’s card. |
+| Read dossiers | On the Conspiracy board, click XIII or press **X**. Once XVII is revealed, click that portrait or press **K**. The cards follow the selected save. Close with Esc. |
 
 ### Graphics profiles
 

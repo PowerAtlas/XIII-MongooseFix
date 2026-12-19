@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Redrew Jones for the default profile background and the difficulty menu. The floor shadow now joins both boots across the original texture tiles.
+- Kept the mouse pointer above profile arrows, delete controls and restart notices.
+
+## v2.3.3
+
+- Added Delete profile (Del) with confirmation and a recoverable backup under Save/ProfileBackups. Restart XIII to refresh the list.
+
+- Fixed Story playback from Plain Rock through SPADS. The Canyon recap identifies Dr. Johansson as XX and holds back the flight and SPADS reveal until arrival.
+- Updated the prison panel and aligned Canyon II profile, gallery and pause artwork.
+- Matched the profile switch arrows to the comic menu controls.
+- Updated the XIII dossier and added an interactive XVII card on the Conspiracy board. Both use the selected save's story progress.
+- Renamed the Doc Johansson gallery entry to Plain Rock II.
+
 ## v2.3.2 — Complete Edition
 
 - Added a multipart graphics download alongside the standalone plugin ZIP. Both use the same CI-built plugin and loader.
