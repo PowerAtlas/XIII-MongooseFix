@@ -37,7 +37,7 @@ inline bool CanContinue(const Progress& p) { return p.replay.chapter >= 0 && p.r
 // The campaign difficulty is preselected, any of the four can be chosen (KA-21).
 inline int Preselect(int campaignDifficulty)
 {
-    return campaignDifficulty < 0 ? 1 : std::min(campaignDifficulty, difficultyCount - 1);
+    return campaignDifficulty < 0 ? 1 : (std::min)(campaignDifficulty, difficultyCount - 1);
 }
 
 // The four ways out of a finished replayed section (KA-15).

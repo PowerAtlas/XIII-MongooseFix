@@ -123,7 +123,7 @@ struct Overall {
     int percent() const {
         const double r = raw();
         if (secret && r >= 100.0 - 1e-9) return 100;
-        return std::min(99, static_cast<int>(std::floor(r + 0.5)));
+        return (std::min)(99, static_cast<int>(std::floor(r + 0.5)));
     }
 };
 
@@ -235,8 +235,8 @@ inline bool CompleteLevel(Progress& p, const Run& run, int health)
 {
     if (run.chapter < 0 || run.chapter >= Campaign::count) return false;
     auto& b = p.best[run.chapter];
-    b.any = static_cast<std::int8_t>(std::max<int>(b.any, run.difficulty));
-    if (run.clean) b.clean = static_cast<std::int8_t>(std::max<int>(b.clean, run.difficulty));
+    b.any = static_cast<std::int8_t>((std::max<int>)(b.any, run.difficulty));
+    if (run.clean) b.clean = static_cast<std::int8_t>((std::max<int>)(b.clean, run.difficulty));
     if (!run.alarm) Mark(p, "mask.noalarm", run.chapter);
     if (health > 0 && health <= 10) Mark(p, "mask.thread", run.chapter);
     if (!run.hurt && run.startHealth > 0) Mark(p, "mask.untouched", run.chapter);

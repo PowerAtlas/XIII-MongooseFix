@@ -53,8 +53,9 @@ static void TrackCampaign(void* canvas, void* root, bool selecting)
             item.text[item.size-1]) return;
         std::string name(item.text,item.size-1);
         static std::string prev;
-        if (changed || prev!=name) CampaignFrame("",name.c_str(),true);
+        if (changed || prev!=name) { CampaignFrame("",name.c_str(),true,false); JProfileChanged(); }
         prev=name;
+        jSelectedProfile=name;
         SelectCast("");
         lastMap.clear();
         return;
@@ -71,8 +72,11 @@ static void TrackCampaign(void* canvas, void* root, bool selecting)
     if (space==path.npos || dot==path.npos || dot<=space+1) return;
     auto map=path.substr(space+1,dot-space-1);
     for (char& c:map) if (c>='A' && c<='Z') c+='a'-'A';
+    jSelectedProfile.clear();
     if (map==lastMap && !changed) return;
     SelectCast(map.c_str());
     lastMap=map;
-    CampaignFrame(map.c_str(),NativeProfile().c_str(),false);
+    const auto step=CampaignFrame(map.c_str(),NativeProfile().c_str(),false,JourneyReplayActive());
+    JourneyStep(step,map);
+    JProfileChanged();
 }

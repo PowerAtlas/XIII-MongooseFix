@@ -2,10 +2,20 @@ module;
 
 #include <common.hxx>
 #include <algorithm>
+#include <cstdarg>
 #include <cstdio>
 #include <fstream>
 #include <graphics/profiles.h>
 #include <d3d8to9/hd_textures.hpp>
+#include <journey/replay.hpp>
+#include <journey/certificate.hpp>
+#include <atomic>
+#include <deque>
+#include <functional>
+#include <mutex>
+#include <unordered_map>
+#include <shellapi.h>
+#include <shlobj.h>
 
 extern void SelectCast(const char* map);
 export module mongoosemenu;
@@ -1760,6 +1770,9 @@ static Draw MakeDraw(void* pCanvas, void* pRoot)
     return d;
 }
 
+static std::string NativeProfile();
+#include "journey_engine.inl"
+#include "journey_ui.inl"
 #include "campaign.inl"
 
 // XIII is printed on the board itself. Leave all unlockable slots native.
@@ -1801,9 +1814,11 @@ export void MongooseMenuDraw(void* pCanvas)
         return;
 
     lastDraw = d;
+    JTick(pCanvas, pRoot);
     onProfile = MongooseFixSettings.GetInt(PREF_TEXTUREPACK) == 2 && GalleryCount() > 0 && std::strcmp(szPage, "XIIIMenuSelectProfile") == 0;
     bOnPause = std::strcmp(szPage, "XIIIMenuInGame") == 0;
-    bOnHost = bOnPause || std::strcmp(szPage, "XIIIMenuOptions") == 0;
+    // The pause menu carries the settings as a list entry now (KA-30).
+    bOnHost = std::strcmp(szPage, "XIIIMenuOptions") == 0;
 
     float fMouseX = -1.0f, fMouseY = -1.0f;
     MousePosition(pRoot, fMouseX, fMouseY);
@@ -1816,6 +1831,35 @@ export void MongooseMenuDraw(void* pCanvas)
 
     if (!bPageOpen && !bPadInput)
         NoteHotSpot(d, fMouseX, fMouseY);
+
+    // v2.4 pages, menu entries and notifications.
+    {
+        auto viewport = Read<void*>(pCanvas, nOffsetViewport);
+        auto level = JGet<void*>(JGet<void*>(viewport, "Actor"), "Level");
+        if (JMainVisible(szPage) && jPage == JPage::None) {
+            if (js.openSelection) { js.openSelection = false; jFromPause = false; JOpen(JPage::Locations); }
+            if (js.pendingContinue) {
+                js.pendingContinue = false;
+                uint32_t ok = 0, force = 0;
+                JCall(pRoot, "LoadAtCheckpoint", {{"ForceLoadAtMapStart", &force, 4}}, &ok, 4);
+            }
+        }
+        if (jPage != JPage::None && !bPageOpen) {
+            if (bMouseMoved) JourneyKey(pCanvas, 0, fMouseX, fMouseY, true);
+            JourneyDrawPage(d);
+            JDrawNotices(d, level);
+            if (*szPage) DrawCursor(d, fMouseX, fMouseY);
+            return;
+        }
+        JDrawNotices(d, level);
+        if (bOnPause && !bPageOpen) {
+            JDrawPause(d, pRoot, fMouseX, fMouseY);
+            DrawCursor(d, fMouseX, fMouseY);
+            return;
+        }
+        if (JMainVisible(szPage) && !bPageOpen) JDrawMain(d, fMouseX, fMouseY);
+        if (!std::strcmp(szPage, "XIIIMenuSelectProfile") && !bPageOpen) JDrawProfile(d, fMouseX, fMouseY);
+    }
 
     static auto nLastFocus = -1;
 
@@ -1963,6 +2007,16 @@ static bool IsMouseAxis(int nKey)
 
 // True swallows the key. Codes are the ones XIDInterf tests for: 0x01 left mouse, 0x0D enter,
 // 0x1B escape, 0x08 backspace, 0x25 to 0x28 the arrows, 0xEC and 0xED the wheel.
+static void OpenSettingsPage(void* pRoot)
+{
+    LoadValues();
+    nFocus = 0;
+    nTop = 0;
+    FollowFocus(1);
+    ReadMouse(pRoot, fOwnX, fOwnY);
+    bPageOpen = true;
+}
+
 static bool HandleKey(void* pCanvas, int nKey, int nAction, float fDelta)
 {
     static constexpr auto nPress = 1;
@@ -1990,6 +2044,33 @@ static bool HandleKey(void* pCanvas, int nKey, int nAction, float fDelta)
         {
             if (nAction == nPress) dossierOpen = true;
             return true;
+        }
+    }
+
+    // v2.4 pages take every key while open; the pause list, the main menu
+    // entries and the profile rename take theirs.
+    if (!bPageOpen && pRoot)
+    {
+        const char* szActive = ActivePageName(pRoot);
+        float mx = -1, my = -1;
+        MousePosition(pRoot, mx, my);
+        if (jPage != JPage::None)
+        {
+            // In game, without a menu, the camera must not turn under the page.
+            if (IsMouseAxis(nKey))
+                return !*szActive;
+            if (nAction == nPress || (bRepeats && nAction == nHold))
+                JourneyKey(pCanvas, nKey, mx, my, false);
+            return true;
+        }
+        if (nAction == nPress && !IsMouseAxis(nKey))
+        {
+            if (!std::strcmp(szActive, "XIIIMenuInGame") && JPauseKey(pCanvas, pRoot, nKey, mx, my))
+                return true;
+            if (JMainVisible(szActive) && JMainKey(pCanvas, pRoot, nKey, mx, my))
+                return true;
+            if (!std::strcmp(szActive, "XIIIMenuSelectProfile") && JProfileKey(pCanvas, nKey, mx, my))
+                return true;
         }
     }
 
@@ -2231,6 +2312,7 @@ static void Init()
     }
 
     InitModels(hCore, hEngine);
+    JInitEngine();
     shKeyEvent = safetyhook::create_inline(pKeyEvent, KeyEvent);
 
     if (!shKeyEvent)
