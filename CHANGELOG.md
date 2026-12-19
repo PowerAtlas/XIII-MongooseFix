@@ -5,7 +5,11 @@
 - Redrew Jones for the default profile background and the difficulty menu. The floor shadow now joins both boots across the original texture tiles.
 - Kept the mouse pointer above profile arrows, delete controls and restart notices.
 - Video Options: the Resolution list offers render resolutions from 360p to 2160p in the screen's aspect. A pick applies at once and is kept for the next start.
-- Video Options shows the Difficulty artwork, shipped once.
+- Video Options shows the Difficulty Jones with her floor shadow; the shared tiles ship once.
+- Redrew XIII on the Audio Options page as one figure with a floor shadow, and a new listening-room panel.
+- Slider and list arrows in the settings pages use the boxed comic arrows of the profile selection.
+- Skills: the description's second line stays in its box at any resolution.
+- Video Options resolution now also applies with MSAA on (Direct3D 9 multisamples the render target).
 
 ## v2.3.3
 
