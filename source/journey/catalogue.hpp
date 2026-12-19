@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 // v2.4 campaign catalogue: locations, collectible pickups, skills and
 // difficulties. Pickup actors were read from the stock Maps/*.unr files
 // (XIIIDocumentPick and the SkillDocumentPick subclasses, see
@@ -94,6 +95,21 @@ constexpr int PickIndex(int chapter, std::string_view actor)
     for (int i = 0; i < pickCount; ++i)
         if (picks[i].chapter == chapter && actor == picks[i].actor) return i;
     return -1;
+}
+
+// Titles as the game's map .int files name them ([XIIIDocumentPick0]
+// Information); maps without an entry fall back to the game's generic
+// pickup message. Skill documents carry the skill they teach.
+inline std::string PickTitle(int i)
+{
+    if (i < 0 || i >= pickCount) return {};
+    const auto& pk = picks[i];
+    if (pk.kind == Kind::SkillDocument) return std::string("Skill manual: ") + skillName[pk.skill];
+    const std::string_view map = Campaign::maps[pk.chapter].name;
+    if (map == "kello01b") return "Some info on XVII";
+    if (map == "spads02a") return "Dossier Pentagon";
+    if (map == "bateau01") return "Some info on I";
+    return "Conspiracy document";
 }
 
 constexpr int DocumentCount()
