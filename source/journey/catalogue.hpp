@@ -120,7 +120,7 @@ constexpr int DocumentCount()
 }
 
 // GameInfo.Difficulty. XIIIMenuDifficultyWindow has four entries
-// (nbItems = 4); the PC .int names three of them.
+// (nbItems = 4): Arcade, Normal, Realistic, XXX as the menu shows them.
 inline constexpr int difficultyCount = 4;
 inline constexpr int secondHighest = difficultyCount - 2;
 inline constexpr int highest = difficultyCount - 1;
