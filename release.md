@@ -4,7 +4,7 @@
 
 [**Installation and removal instructions**](https://github.com/PowerAtlas/XIII-MongooseFix/blob/v2.3.2/README.md#install-complete) · [Screenshots and comparisons](https://github.com/PowerAtlas/XIII-MongooseFix/blob/v2.3.2/README.md) · [Changelog](https://github.com/PowerAtlas/XIII-MongooseFix/blob/v2.3.2/CHANGELOG.md)
 
-- Both texture modes, 2,880 upscaled and 3,102 generated textures, 15 Bank overrides and ten ammunition icons.
+- Both texture modes, 2,880 upscaled and 3,099 generated textures, 15 Bank overrides and ten ammunition icons.
 - 76 enhanced models, campaign artwork, gallery previews, dedicated pause banners and the XIII dossier.
 - Plain Rock improvements including wall markings, cell bars, laundry, guard details, metal surfaces, electrical cabinets and tools.
 - Native Windows x64 and Linux x86-64 installers with verification and rollback. Use a clean, licensed Steam installation. Keep your backups and the extracted package.

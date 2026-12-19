@@ -82,7 +82,7 @@ installation. Rollback handles normal I/O errors, not a power failure.
 The curated private staging root contains a verified changes.bin in Complete,
 the approved graphics in Complete/data and staged.json beside Complete. The
 staged manifest has the base, after and delta digests from the verified
-character patch and a files dictionary of the 6,238 graphics and marker files.
+character patch and a files dictionary of the 6,235 graphics and marker files.
 Keep personal game settings and original game archives outside staging.
 
 Download the matching CI ZIP and its .sha256 file. From tools/installer run

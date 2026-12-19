@@ -10,6 +10,8 @@
 - Slider and list arrows in the settings pages use the boxed comic arrows of the profile selection.
 - Skills: the description's second line stays in its box at any resolution.
 - Redrew Dr. Johansson with the XX tattoo; the same panel shows in the bank vignette and on Story page 4.
+- Replaced the Plain Rock desk blotter, which had been generated as a deep tray with screws, with a flat leather pad.
+- Complete package: 61 updated graphics; three textures that are now drawn from a shared file are no longer shipped twice (3,099 generated textures).
 - Video Options resolution now also applies with MSAA on (Direct3D 9 multisamples the render target).
 
 ## v2.3.3
