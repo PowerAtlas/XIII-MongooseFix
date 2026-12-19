@@ -3,6 +3,8 @@ module;
 #include <common.hxx>
 #include <graphics/device_offset.h>
 #include <dwmapi.h>
+#include <fstream>
+#include <display/resolution_list.h>
 
 #pragma comment(lib, "dwmapi.lib")
 
@@ -356,6 +358,175 @@ static void __fastcall Present(uint8_t* pThis, void*, void* pViewport)
     shPresent.fastcall<void>(pThis, nullptr, pViewport);
 }
 
+// Resolution list of the game's Video Options page.
+//
+// XIIIMenuVideoClientWindow.Created fills its combo from LevelInfo.GetAvailableRes, which lands in
+// UD3DRenderDevice::GetAvailableRes(TArray<FResInfo>&) (FResInfo = PixelWidth, PixelHeight), then
+// selects the entry matching ConsoleCommand("GETCURRENTRES"); a pick sends "SETRES WxH". Both
+// commands are UWindowsViewport::Exec in WinDrv.dll. Stock offers 4:3 modes up to 1600x1200 and the
+// device is built at the desktop size anyway, so the list now holds render resolutions: the pick
+// becomes the internal resolution at once, through the same reset the ini watcher uses, and is
+// written to InternalResolutionX/Y for the next start.
+static SafetyHookInline shGetAvailableRes{};
+static SafetyHookInline shViewportExec{};
+
+using fnArrayEmpty = void(__thiscall*)(void*, int, int);
+using fnArrayAdd = int(__thiscall*)(void*, int, int);
+using fnLogf = void(__cdecl*)(void*, const char*, ...);
+static fnArrayEmpty pArrayEmpty = nullptr;
+static fnArrayAdd pArrayAdd = nullptr;
+static fnLogf pLogf = nullptr;
+
+static std::vector<ResolutionList::Mode> ResolutionLadder()
+{
+    return ResolutionList::Ladder(nOutputWidth, nOutputHeight);
+}
+
+static void __fastcall GetAvailableRes(void* pThis, void*, void* pArray)
+{
+    if (!pArrayEmpty || !pArrayAdd || !pArray)
+        return shGetAvailableRes.thiscall<void>(pThis, pArray);
+
+    const auto modes = ResolutionLadder();
+    pArrayEmpty(pArray, 8, static_cast<int>(modes.size()));
+    const auto nFirst = pArrayAdd(pArray, static_cast<int>(modes.size()), 8);
+    auto pData = *reinterpret_cast<int32_t**>(pArray);
+    for (size_t i = 0; i < modes.size() && pData; i++)
+    {
+        pData[(nFirst + i) * 2] = modes[i].first;
+        pData[(nFirst + i) * 2 + 1] = modes[i].second;
+    }
+}
+
+// What the list should show as selected: the render size, the output size without one.
+static ResolutionList::Mode CurrentRenderSize()
+{
+    int nX = 0, nY = 0;
+    InternalResWanted(nX, nY);
+    if (nX < 1 || nY < 1)
+        return { nOutputWidth, nOutputHeight };
+    return { nX, nY };
+}
+
+// Replaces the two values in [Display], keeping comments and CRLF; adds them if an older ini
+// lacks them.
+static bool SaveInternalResolution(int nX, int nY)
+{
+    const auto path = CIniReader("").GetIniPath();
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        return false;
+    std::string sText((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    in.close();
+
+    const auto Replace = [&sText](const char* szKey, int nValue)
+    {
+        size_t nPos = 0;
+        while ((nPos = sText.find(szKey, nPos)) != std::string::npos)
+        {
+            const auto bLineStart = nPos == 0 || sText[nPos - 1] == '\n';
+            const auto nAfter = nPos + std::strlen(szKey);
+            const auto nEquals = sText.find_first_not_of(" \t", nAfter);
+            if (!bLineStart || nEquals == std::string::npos || sText[nEquals] != '=')
+            {
+                nPos = nAfter;
+                continue;
+            }
+            const auto nValueStart = sText.find_first_not_of(" \t", nEquals + 1);
+            auto nValueEnd = nValueStart;
+            while (nValueEnd < sText.size() && (std::isdigit(static_cast<unsigned char>(sText[nValueEnd])) || sText[nValueEnd] == '-'))
+                nValueEnd++;
+            sText.replace(nValueStart, nValueEnd - nValueStart, std::to_string(nValue));
+            return true;
+        }
+        return false;
+    };
+
+    if (!Replace("InternalResolutionX", nX) || !Replace("InternalResolutionY", nY))
+    {
+        const auto nSection = sText.find("[Display]");
+        if (nSection == std::string::npos)
+            return false;
+        const auto nLineEnd = sText.find('\n', nSection);
+        const auto sEol = nLineEnd != std::string::npos && nLineEnd > 0 && sText[nLineEnd - 1] == '\r' ? "\r\n" : "\n";
+        std::string sAdd;
+        if (sText.find("InternalResolutionX") == std::string::npos)
+            sAdd += "InternalResolutionX = " + std::to_string(nX) + sEol;
+        if (sText.find("InternalResolutionY") == std::string::npos)
+            sAdd += "InternalResolutionY = " + std::to_string(nY) + sEol;
+        sText.insert(nLineEnd == std::string::npos ? sText.size() : nLineEnd + 1, sAdd);
+    }
+
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out << sText;
+    return static_cast<bool>(out);
+}
+
+static int __fastcall ViewportExec(void* pThis, void*, const char* szCmd, void* pAr)
+{
+    if (ResolutionList::Command(szCmd, "GETCURRENTRES") && pLogf && pAr && nOutputWidth > 0)
+    {
+        const auto mode = CurrentRenderSize();
+        pLogf(pAr, "%ix%i", mode.first, mode.second);
+        return 1;
+    }
+
+    if (const auto szArgs = ResolutionList::Command(szCmd, "SETRES"); szArgs && nOutputWidth > 0)
+    {
+        const auto mode = ResolutionList::Parse(szArgs);
+        if (!mode)
+            return 1;
+
+        // The output size itself is the plain path without a second target.
+        const auto bNative = mode->first == nOutputWidth && mode->second == nOutputHeight;
+        if (mode != CurrentRenderSize())
+        {
+            SetInternalResOverride(bNative ? -1 : mode->first, bNative ? -1 : mode->second);
+            bDisplayChangePending = true;
+            if (!SaveInternalResolution(bNative ? 0 : mode->first, bNative ? 0 : mode->second))
+                LogWarn("Display: render resolution {}x{} applied, but the ini could not be written", mode->first, mode->second);
+            LogInfo("Display: render resolution {}x{} from the Video Options list", mode->first, mode->second);
+        }
+        return 1;
+    }
+
+    return shViewportExec.thiscall<int>(pThis, szCmd, pAr);
+}
+
+static void InitResolutionList()
+{
+    auto hD3DDrv = GetModuleHandleW(L"D3DDrv.dll");
+    auto hWinDrv = GetModuleHandleW(L"WinDrv.dll");
+    auto hCore = GetModuleHandleW(L"Core.dll");
+    if (!hD3DDrv || !hWinDrv || !hCore || !shLock)
+    {
+        LogWarn("Display: Video Options resolution list stays stock");
+        return;
+    }
+
+    pArrayEmpty = reinterpret_cast<fnArrayEmpty>(GetProcAddress(hCore, "?Empty@FArray@@QAEXHH@Z"));
+    pArrayAdd = reinterpret_cast<fnArrayAdd>(GetProcAddress(hCore, "?Add@FArray@@QAEHHH@Z"));
+    pLogf = reinterpret_cast<fnLogf>(GetProcAddress(hCore, "?Logf@FOutputDevice@@QAAXPBDZZ"));
+    auto pAvailable = GetProcAddress(hD3DDrv, "?GetAvailableRes@UD3DRenderDevice@@UAEXAAV?$TArray@UFResInfo@@@@@Z");
+    auto pExec = GetProcAddress(hWinDrv, "?Exec@UWindowsViewport@@UAEHPBDAAVFOutputDevice@@@Z");
+
+    // Both or neither: a list without the matching commands would select and apply nonsense.
+    if (!pArrayEmpty || !pArrayAdd || !pLogf || !pAvailable || !pExec)
+    {
+        LogWarn("Display: Video Options resolution list stays stock, exports missing");
+        return;
+    }
+
+    shGetAvailableRes = safetyhook::create_inline(pAvailable, GetAvailableRes);
+    shViewportExec = safetyhook::create_inline(pExec, ViewportExec);
+    if (!shGetAvailableRes || !shViewportExec)
+    {
+        shGetAvailableRes = {};
+        shViewportExec = {};
+        LogWarn("Display: Video Options resolution list stays stock, hooks failed");
+    }
+}
+
 static void InitD3DDrv()
 {
     auto hD3DDrv = GetModuleHandleW(L"D3DDrv.dll");
@@ -402,6 +573,8 @@ static void InitD3DDrv()
     // and never puts it back, so resetting over an unrelated setting darkens the game until the
     // player reopens the video page.
     aDeviceKey = DeviceKey();
+
+    InitResolutionList();
 
     MongooseFix::onIniFileChange() += []()
     {
