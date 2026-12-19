@@ -3,7 +3,7 @@ name: GitHub Actions Build
 on:
   push:
     branches: ['**']
-    tags: ['v2.3.*']
+    tags: ['v2.3.*', 'v2.4.*']
   pull_request:
   workflow_dispatch:
     inputs:
@@ -44,8 +44,9 @@ jobs:
           if ($v -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid VERSION' }
           if ($env:GITHUB_REF_TYPE -eq 'tag') {
             if ($env:GITHUB_REF_NAME -cne "v$v") { throw 'Tag differs from VERSION' }
-            git fetch --no-tags origin refs/heads/v2.3
-            if ($LASTEXITCODE -or (git rev-parse FETCH_HEAD) -ne $env:GITHUB_SHA) { throw 'Expected v2.3 branch tip' }
+            $line = 'v' + (($v -split '\.')[0..1] -join '.')
+            git fetch --no-tags origin "refs/heads/$line"
+            if ($LASTEXITCODE -or (git rev-parse FETCH_HEAD) -ne $env:GITHUB_SHA) { throw "Expected $line branch tip" }
           }
           "number=$v" >> $env:GITHUB_OUTPUT
 
@@ -85,7 +86,7 @@ jobs:
   publish:
     needs: [tests, build]
     if: >-
-      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v2.3.')) ||
+      (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v2.3.') || startsWith(github.ref, 'refs/tags/v2.4.'))) ||
       (github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     permissions:

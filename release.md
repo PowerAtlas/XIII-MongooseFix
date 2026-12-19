@@ -1,14 +1,18 @@
-## Complete Edition · XIII – Classic (2003)
+## v2.4 preview · Chapter selection, replays and trophies
 
-**Recommended download** — Get every numbered **XIII-MongooseFix-Complete-v2.3.2.7z** part below. Place them together, open **.001** with 7-Zip and extract outside the game folder. Both installers are included. The two standalone installer files require the same data.
+**Untested preview.** This build adds the v2.4 features in code. None of them has been tested in the game yet. Use a copy of your `Save` folder and expect bugs. The stable line stays [v2.3.2 Complete Edition](https://github.com/PowerAtlas/XIII-MongooseFix/releases/tag/v2.3.2).
 
-[**Installation and removal instructions**](https://github.com/PowerAtlas/XIII-MongooseFix/blob/v2.3.2/README.md#install-complete) · [Screenshots and comparisons](https://github.com/PowerAtlas/XIII-MongooseFix/blob/v2.3.2/README.md) · [Changelog](https://github.com/PowerAtlas/XIII-MongooseFix/blob/v2.3.2/CHANGELOG.md)
+**Plugin only.** The ZIP holds the loader, settings and the Win32 plugin. Graphics content comes from the v2.3.2 Complete Edition. Verify the download against the SHA256 file.
 
-- Both texture modes, 2,880 upscaled and 3,102 generated textures, 15 Bank overrides and ten ammunition icons.
-- 76 enhanced models, campaign artwork, gallery previews, dedicated pause banners and the XIII dossier.
-- Plain Rock improvements including wall markings, cell bars, laundry, guard details, metal surfaces, electrical cabinets and tools.
-- Native Windows x64 and Linux x86-64 installers with verification and rollback. Use a clean, licensed Steam installation. Keep your backups and the extracted package.
+What is new:
 
-**Plugin only** — The small ZIP is an alternative for players who want the loader, settings and Win32 plugin without graphics libraries. Choose one installation method. Verify downloads against SHA256SUMS.
+- **Chapter selection** in the main menu and the pause menu. It shows every reached location as a tile with collection percentage, story tick and 100 % stamp. Sections list documents and skill manuals without spoilers.
+- **Chapter replays.** Replay any reached section at a difficulty of your choice with all skills of your profile. Replays use their own save (`<profile>.pro.replay`) and never touch the campaign save. A completion page offers the next section, a replay, the chapter selection or a return to the campaign.
+- **New Game+** after the first regular campaign end.
+- **42 trophies** in a dossier, with notifications that can be switched off. Earlier progress is taken over once.
+- **Records per level** for difficulty and for runs with Allow Cheats off. Overall progress and S-Ranks.
+- **Pause menu** with nine entries, including the Mongoose Fix settings.
+- **SPADS certificate** as PDF: a one-page certificate or the full personnel file.
+- **Profile rename.**
 
-This is a pre-release. Full campaign and native Windows gameplay testing remain open. No original game archives, saves, replacement movies or SDL3 are included.
+Known gaps: trophy illustrations, location artwork and the 100 % cover are placeholders. Engine assumptions and the test checklist are in [docs/v2.4-engine.md](https://github.com/PowerAtlas/XIII-MongooseFix/blob/v2.4/docs/v2.4-engine.md). Records written by this build (`.pro.mongoose2`) are read by later v2.4 builds. v2.3 keeps working with the same profiles.
