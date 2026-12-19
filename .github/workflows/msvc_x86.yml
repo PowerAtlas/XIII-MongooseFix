@@ -105,7 +105,7 @@ jobs:
           zip="XIIIMongooseFix-$TAG.zip"
           sha256sum --check "$zip.sha256"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            flags=(--verify-tag --prerelease --latest=false)
+            flags=(--draft --verify-tag --prerelease --latest=false)
           else
             flags=(--target "$GITHUB_SHA")
           fi

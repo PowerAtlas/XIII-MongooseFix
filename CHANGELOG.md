@@ -1,11 +1,19 @@
 # Changelog
 
+## v2.3.2 — Complete Edition
+
+- Added a multipart graphics download alongside the standalone plugin ZIP. Both use the same CI-built plugin and loader.
+- Included AI Upscaling, AI Generated, Bank-specific character overrides, ammunition icons, the XIII dossier, gallery previews, dedicated pause banners and 76 enhanced models.
+- Included the latest Plain Rock material, sign, laundry, fixture, doorway, guard, grille, electrical and toolbox revisions.
+- Added Windows and Linux installers with a pinned manifest, original file checks, a reversible character delta, settings backup and rollback.
+- Added visual comparisons and split installation instructions. Preview publication now waits for the content package.
 
 ## v2.3.1 — Public preview
 
 - Published the cumulative v2.3 runtime as a standalone plugin ZIP. Added installation, rollback, graphics and controller guidance with a side-by-side settings guide.
 - Documented optional content requirements, DX9 lighting controls and the F10 benchmark. High uses the 2048 limit, while Ultra retains 4096.
 - Included separate license notices and a SHA-256 checksum for the Windows and Proton package.
+
 ## v2.3.0 — Preview baseline
 
 This line combines the work previously tested as separate RC2 and RC3 candidates. Changes below are cumulative relative to the original Mongoose Fix V1 release. The public ZIP ships the Win32 plugin, loader, settings and documentation. Content packs are separate.

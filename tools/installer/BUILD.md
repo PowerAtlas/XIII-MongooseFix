@@ -76,3 +76,18 @@ On Windows use rc3.exe. The install step additionally rejects conflicting mods.
 Retain the matching installer for undo. Changes to the plugin INI are backed
 up during removal. Keep a separate backup before testing and never interrupt
 installation. Rollback handles normal I/O errors, not a power failure.
+
+## Complete v2.3.2
+
+The curated private staging root contains a verified changes.bin in Complete,
+the approved graphics in Complete/data and staged.json beside Complete. The
+staged manifest has the base, after and delta digests from the verified
+character patch and a files dictionary of the 6,238 graphics and marker files.
+Keep personal game settings and original game archives outside staging.
+
+Download the matching CI ZIP and its .sha256 file. From tools/installer run
+`python3 complete.py "$work" "$zip"` and use the printed digest as
+XIII_RC3_SHA256 for the two locked rc3 builds above. Keep rc3.json as the
+internal manifest name. Copy the binaries to Complete as
+XIIIMongooseFix-Installer-Linux and XIIIMongooseFix-Installer-Windows.exe.
+Test both on disposable clean copies before publishing the split .7z archive.

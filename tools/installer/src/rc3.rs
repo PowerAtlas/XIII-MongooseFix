@@ -14,7 +14,7 @@ const ACTOR: &str = "system/PC/xiiipersos.u";
 const INI: &str = "system/plugins/XIIIMongooseFix.ini";
 const LOADER: &str = "system/dinput8.dll";
 const PLUGIN: &str = "system/plugins/XIIIMongooseFix.asi";
-const USAGE: &str = "rc3 <Steam game directory> inspect|install|check|undo";
+const USAGE: &str = "XIIIMongooseFix-Installer <Steam game directory> inspect|install|check|undo";
 
 fn safe(name: &str) -> bool {
     !name.is_empty()
@@ -32,6 +32,11 @@ fn allowed(name: &str) -> bool {
         name,
         INI | LOADER
             | PLUGIN
+            | "TexturesAI/HD/overlay.txt"
+            | "system/MFModels.u"
+            | "system/MFModelsG.u"
+            | "system/plugins/Backgrounds/dossier.dds"
+            | "system/plugins/Backgrounds/dossier-hover.dds"
             | "TexturesGenerated/HD/live.txt"
             | "system/plugins/Backgrounds/index.txt"
             | "system/plugins/Backgrounds/pause.dds"
@@ -49,16 +54,23 @@ fn allowed(name: &str) -> bool {
     if let Some(t) = name.strip_prefix("system/plugins/Backgrounds/") {
         return t.split_once('/').is_some_and(|(n, f)| {
             n.bytes().all(|v| v.is_ascii_digit())
-                && matches!(f, "1.dds" | "2.dds" | "3.dds" | "4.dds" | "preview.dds")
+                && matches!(
+                    f,
+                    "1.dds" | "2.dds" | "3.dds" | "4.dds" | "preview.dds" | "pause.dds"
+                )
         });
     }
-    ["TexturesAI/HD/", "TexturesGenerated/HD/"]
-        .iter()
-        .any(|prefix| {
-            name.strip_prefix(prefix)
-                .and_then(|v| v.strip_suffix(".dds"))
-                .is_some_and(|v| v.len() == 16 && v.bytes().all(|c| c.is_ascii_hexdigit()))
-        })
+    [
+        "TexturesAI/HD/",
+        "TexturesGenerated/HD/",
+        "TexturesGenerated/HD/Banque01/",
+    ]
+    .iter()
+    .any(|prefix| {
+        name.strip_prefix(prefix)
+            .and_then(|v| v.strip_suffix(".dds"))
+            .is_some_and(|v| v.len() == 16 && v.bytes().all(|c| c.is_ascii_hexdigit()))
+    })
 }
 
 fn apply_delta(data: &mut [u8], mut diff: &[u8]) -> Result<()> {
@@ -303,7 +315,8 @@ fn run(package: &Path, game: &Path, mode: &str) -> Result<()> {
     let loader = game.join(LOADER);
     steps.sort_by_key(|(from, to)| if undo { from != &loader } else { to == &loader });
     let mut configs = Vec::new();
-    if undo {
+    // Independent overlays do not install UTX paths. Preserve existing settings.
+    if undo && !files.contains_key("TexturesAI/HD/overlay.txt") {
         for n in ["system/XIII.ini", "system/Default.ini"] {
             let p = checked(game, n)?;
             if let Some(tmp) = changed_config(&p)? {
@@ -379,6 +392,9 @@ mod tests {
             "../system/dinput8.dll",
             "system/plugins/../XIII.exe",
             "system/plugins/Backgrounds/2/evil.exe",
+            "system/MFModelsBackup.u",
+            "TexturesGenerated/HD/Banque01/ABCDEFGHIJKLMNOZ.dds",
+            "TexturesGenerated/HD/Maps/0123456789ABCDEF.dds",
             "TexturesGenerated/HD/Icons/0.dds",
             "TexturesGenerated/HD/Icons/11.dds",
             "TexturesGenerated/HD/Icons/1.exe",
@@ -395,6 +411,13 @@ mod tests {
             "TexturesGenerated/HD/Icons/10.dds",
             "TexturesGenerated/HD/0123456789ABCDEF.dds",
             "system/plugins/Backgrounds/2/preview.dds",
+            "system/plugins/Backgrounds/18/pause.dds",
+            "system/plugins/Backgrounds/dossier.dds",
+            "system/plugins/Backgrounds/dossier-hover.dds",
+            "system/MFModels.u",
+            "system/MFModelsG.u",
+            "TexturesAI/HD/overlay.txt",
+            "TexturesGenerated/HD/Banque01/0123456789ABCDEF.dds",
         ] {
             assert!(allowed(p));
         }
