@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.4 — in development
+
+- Profiles: one shared reader for the gallery record (MF1, unchanged and still written for v2.3) and a new per-profile progress record (MF2, `<profile>.pro.mongoose2`). Chapters reached under v2.3 are taken over as visited with unknown collection state. Damaged records are kept as `.bad` instead of being overwritten, records from a later version stay read-only. Native saves are never written.
+
 ## v2.3.2 — Complete Edition
 
 - Added a multipart graphics download alongside the standalone plugin ZIP. Both use the same CI-built plugin and loader.
