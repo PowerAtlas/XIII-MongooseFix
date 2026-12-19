@@ -17,7 +17,7 @@ namespace graphics_profile
         { "Classic",     { 0, 0, 0, 0,    0 } },
         { "Performance", { 2, 0, 0, 0, 2048 } },
         { "Balanced",    { 4, 0, 1, 0, 2048 } },
-        { "High",        { 8, 0, 1, 8, 4096 } },
+        { "High",        { 8, 0, 1, 8, 2048 } },
         { "Ultra",       {16, 4, 1, 8, 4096 } }
     };
 

@@ -91,6 +91,7 @@ static IDirect3DPixelShader9* pShader = nullptr;
 static IDirect3DTexture9* pCopy = nullptr;
 static IDirect3DSurface9* pCopySurface = nullptr;
 static IDirect3DStateBlock9* pStateBlock = nullptr;
+static D3DFORMAT copyFormat = D3DFMT_UNKNOWN;
 static UINT nWidth = 0;
 static UINT nHeight = 0;
 
@@ -159,6 +160,7 @@ static bool Build(IDirect3DDevice9* pDev, const D3DSURFACE_DESC& back)
     if (FAILED(pDev->CreateStateBlock(D3DSBT_ALL, &pStateBlock)) || !pStateBlock)
         return Fail("the device would not give up a state block");
 
+    copyFormat = back.Format;
     pDevice = pDev;
     nWidth = back.Width;
     nHeight = back.Height;
@@ -215,9 +217,24 @@ static void DrawQuad(IDirect3DDevice9* pDev)
 
 // Called by display inside its UD3DRenderDevice::Present hook, after the scaling pass, so the curve
 // lands on the frame that is about to be shown rather than the internal target.
+// Sequential passes may reuse the scratch surface. PostFX takes an
+// independent reference so either pass can be disabled or reset first.
+export IDirect3DTexture9* ShareGammaCopy(IDirect3DDevice9* device, const D3DSURFACE_DESC& back)
+{
+    if (!pCopy || device != pDevice || back.Width != nWidth || back.Height != nHeight
+        || back.Format != copyFormat) return nullptr;
+    pCopy->AddRef();
+    return pCopy;
+}
+
 export void PresentCRTGamma(uint8_t* pRenderDevice)
 {
-    if (!bEnabled.load() || bFailed || !pRenderDevice)
+    if (!bEnabled.load())
+    {
+        if (pDevice) ReleaseCRTGamma();
+        return;
+    }
+    if (bFailed || !pRenderDevice)
         return;
 
     fullscreen::Frame frame;
@@ -229,7 +246,7 @@ export void PresentCRTGamma(uint8_t* pRenderDevice)
 
     auto pDev = frame.device.ptr;
     const auto& back = frame.desc;
-    if (((pDev != pDevice || back.Width != nWidth || back.Height != nHeight)
+    if (((pDev != pDevice || back.Width != nWidth || back.Height != nHeight || back.Format != copyFormat)
             && (ReleaseCRTGamma(), !Build(pDev, back))))
         return;
 

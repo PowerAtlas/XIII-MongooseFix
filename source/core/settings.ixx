@@ -30,6 +30,7 @@ export enum Pref
     PREF_GLOWTHRESHOLD,
     PREF_TEXTUREMAX,
     PREF_TEXTUREPACK,
+    PREF_MODELS,
     PREF_BACKGROUND,
     PREF_CUTSCENES,
     PREF_HUDSCALING,
@@ -101,6 +102,7 @@ public:
         const int profile = graphics_profile::parse(iniReader.ReadString("Graphics", graphics_profile::key, "0"));
         const auto graphics = graphics_profile::read(iniReader, profile);
         next[PREF_ANISOTROPICFILTERING] = std::clamp(graphics[0], 0, 16);
+        // Startup snapshot like MSAA below: Generated Detail only applies on restart anyway.
         static const int textureMax = graphics[4];
         next[PREF_TEXTUREMAX] = textureMax;
 
@@ -122,6 +124,7 @@ public:
         next[PREF_GLOWTHRESHOLD] = std::clamp(iniReader.ReadInteger("Lighting", "GlowThreshold", 80), 50, 95);
         // (0) the game's textures, (1) the packages in TexturesAI when that folder exists. On by
         // default: a pack that was installed is meant to be used, and without one this does nothing.
+        next[PREF_MODELS] = std::clamp(iniReader.ReadInteger("Graphics", "EnhancedModels", 1), 0, 1);
         next[PREF_TEXTUREPACK] = std::clamp(iniReader.ReadInteger("Graphics", "TexturePack", 1), 0, 2);
         next[PREF_BACKGROUND] = std::clamp(iniReader.ReadInteger("Graphics", "ProfileBackground", 0), 0, 999);
 

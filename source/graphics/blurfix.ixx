@@ -33,6 +33,29 @@ static constexpr auto nOffsetGlowTexture = 0x1498;
 
 static SafetyHookInline shCreateEffectBuffers{};
 static SafetyHookInline shBindEffectTarget{};
+static SafetyHookInline shFlashPass{};
+static int flashLayerPercent = 100;
+
+// FD3DRenderInterface holds its own copy of ZoneInfo.FlashEffectStruct.
+// Only scale the additive layers of the monochrome pass. The renderer
+// consumes IsActivated itself, so restore just the byte we borrowed.
+static void __fastcall FlashPass(uint8_t* self, void*)
+{
+    constexpr auto desc = 0xD70;
+    auto& layer = self[desc + 6];
+    const auto original = layer;
+    if ((self[desc] & 3) == 1 && original)
+    {
+        layer = static_cast<uint8_t>((original * flashLayerPercent + 50) / 100);
+        static std::atomic<bool> reported{false};
+        if (!reported.exchange(true))
+            LogInfo("Flashback: monochrome layer brightness {} -> {}", int(original), int(layer));
+        shFlashPass.thiscall<void>(self);
+        layer = original;
+        return;
+    }
+    shFlashPass.thiscall<void>(self);
+}
 
 // Width/height operands of the colour, depth and glow create calls.
 static std::array<std::pair<int32_t*, int32_t*>, 3> apBufferSize{};
@@ -100,6 +123,20 @@ static void __fastcall BindEffectTarget(uint8_t* pThis, void*)
 
 static void InitD3DDrv()
 {
+    CIniReader ini("");
+    flashLayerPercent = std::clamp(ini.ReadInteger("Graphics", "FlashbackLayers", 40), 0, 100);
+    if (flashLayerPercent < 100)
+    {
+        auto pass = module_pattern(L"D3DDrv.dll",
+            "6A FF 68 ? ? ? ? 64 A1 00 00 00 00 50 64 89 25 00 00 00 00 83 EC 38 53 55 56 8B F1 8B 96 70 0D 00 00 8B 46 08 83 E2 FE");
+        if (!pass.empty())
+            shFlashPass = safetyhook::create_inline(pass.get_first(), FlashPass);
+        if (!shFlashPass)
+            LogWarn("Flashback: unsupported renderer, keeping original layers");
+        else
+            LogInfo("Flashback: monochrome layers {}%", flashLayerPercent);
+    }
+
     // PUSH 0x200 / PUSH 0x200 / PUSH ESI / CALL [ECX+0x50]: height, width, device, then
     // IDirect3DDevice8::CreateTexture. Depth surface is the same shape one slot along at
     // CALL [ECX+0x68], IDirect3DDevice8::CreateDepthStencilSurface.

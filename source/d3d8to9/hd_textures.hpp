@@ -34,16 +34,25 @@ const char *BenchmarkStatus();
 void ProbeScene(IDirect3DDevice9 *device);
 
 // Generated DDS use a bounded, on-demand cache. Wrappers keep only a content key.
-void SetGeneratedEnabled(bool enabled);
+void SetTextureMode(int choice, bool independent);
 size_t IndexGenerated(const std::wstring &folder);
 HRESULT BindReplacement(IDirect3DDevice9 *device, DWORD stage, uint64_t key, IDirect3DTexture9 *original);
 
 // Profile artwork is selected independently from world textures. Entries are
 // numbered in display order, zero keeps the game's original (or HD) artwork.
 inline constexpr int PauseBanner = -10;
+inline constexpr int DossierNormal = -20;
+inline constexpr int DossierHover = -21;
+// Normalised screen rectangle plus cursor position for one gallery thumbnail.
+struct GalleryPreviewArea { float x, y, w, h, mouseX, mouseY; };
 void ConfigureGallery(const std::wstring &system);
 int GalleryCount();
 const char *GalleryTitle(int index);
-void SelectBackground(int index);
-void GalleryPreview(int index, float x, float y, float w, float h, float mouseX, float mouseY);
+void GalleryPreview(int index, const GalleryPreviewArea &area);
 void PresentGallery(IDirect3DDevice9 *device);
+
+void CampaignFrame(const char* map, const char* profile, bool selecting);
+bool GalleryUnlocked(int id);
+int GallerySelected();
+bool GalleryFollow();
+bool GalleryChoose(bool follow, int fixed);

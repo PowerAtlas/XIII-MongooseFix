@@ -13,11 +13,8 @@ import common;
 import settings;
 import logging;
 
-// Generated packages take priority over upscaled packages, then stock.
-// A live DDS pack shares the AI packages and switches overlays at bind time. By the time the asi is loaded (WinDrv.dll pulls in dinput8) the
-// engine has read XIII.ini and already opened the packages its startup needs, so the choice is written
-// into the ini and is the next launch's, like the DirectX version.
-//
+// Live DDS-only packs index both overlays against stock game hashes. Legacy
+// packages still need a restart because the engine reads paths before WinDrv.
 // The path list is brought in step with the setting three times, because the engine rewrites XIII.ini from
 // the copy it read at startup whenever a game option changes:
 //   - at startup and whenever the fix's ini changes, so the menu toggle lands at once
@@ -53,11 +50,18 @@ static bool LiveInstalled()
         std::filesystem::is_regular_file(SystemDir().parent_path() / L"TexturesGenerated" / L"HD" / L"live.txt", ec);
 }
 
+static bool IndependentOverlays()
+{
+    std::error_code ec;
+    return LiveInstalled() && std::filesystem::is_regular_file(
+        SystemDir().parent_path() / L"TexturesAI" / L"HD" / L"overlay.txt", ec);
+}
+
 static bool bLiveAtStartup = false;
 
 export bool CanSwitchOverlays()
 {
-    return bLiveAtStartup && LiveInstalled();
+    return bLiveAtStartup && IndependentOverlays();
 }
 
 export void SyncTexturePack()
@@ -69,11 +73,11 @@ export void SyncTexturePack()
         return;
 
     const int choice = MongooseFixSettings.GetInt(PREF_TEXTUREPACK);
-    SelectBackground(MongooseFixSettings.GetInt(PREF_BACKGROUND));
     std::error_code dirError;
-    const bool upscale = choice != 0 && IsTexturePackInstalled();
+    const bool independent = IndependentOverlays();
+    const bool upscale = !independent && choice != 0 && IsTexturePackInstalled();
     const bool live = LiveInstalled();
-    SetGeneratedEnabled(choice == 2);
+    SetTextureMode(choice, independent);
     const bool generated = choice == 2 && !live &&
         std::filesystem::is_directory(system.parent_path() / L"TexturesGenerated", dirError);
     auto bChanged = false;
@@ -94,12 +98,13 @@ export void SyncTexturePack()
         bChanged |= nResult > 0;
     }
 
-    // One line per state, not one per sync.
+    // One line per state, not one per sync. nState only packs the three choices for
+    // change detection (choice*4 + 2*generated + upscale); it is not a persisted format.
     const int nState = choice * 4 + 2 * generated + upscale;
     if (std::exchange(nLastLogged, nState) != nState || bChanged)
     {
         if (live)
-            LogInfo("Generated overlay: {}", choice == 2 ? "on" : "off");
+            LogInfo("Texture overlay: mode {}, separate DDS packs {}", choice, independent);
         if (choice == 2 && !generated && !live)
             LogWarn("Texture Pack: missing TexturesGenerated, falling back");
         LogInfo("Texture Pack: {}{}TexturesPC{}", generated ? "TexturesGenerated > " : "",
@@ -119,7 +124,7 @@ static void LogHD(const char* szMessage)
 static void InitHDTextures()
 {
     const auto system = SystemDir();
-    const auto bOn = !system.empty() && MongooseFixSettings.GetInt(PREF_TEXTUREPACK) != 0 && IsTexturePackInstalled();
+    const auto bOn = !system.empty() && (IndependentOverlays() || MongooseFixSettings.GetInt(PREF_TEXTUREPACK) != 0) && IsTexturePackInstalled();
     const auto folder = system.parent_path() / L"TexturesAI" / L"HD";
     std::error_code ec;
     const auto bFolder = bOn && std::filesystem::is_directory(folder, ec);

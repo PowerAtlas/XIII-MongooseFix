@@ -1,6 +1,7 @@
 module;
 
 #include <common.hxx>
+#include <graphics/device_offset.h>
 
 export module msaa;
 
@@ -43,7 +44,6 @@ static constexpr uint32_t D3DPRESENTFLAG_LOCKABLE_BACKBUFFER = 0x1;
 // UD3DRenderDevice, D3DDrv.dll. Fields documented in display.ixx.
 static constexpr auto nOffsetSizeX = 0x658;
 static constexpr auto nOffsetSizeY = 0x65C;
-static constexpr auto nOffsetDevice = 0x66C;
 
 // UViewport SizeX/SizeY, the extent stock ReadPixels copies.
 static constexpr auto nOffsetViewportSizeX = 0x88;
@@ -207,7 +207,7 @@ static bool CaptureFrontBuffer(uint8_t* pRenderDev, uint8_t* pViewport, uint32_t
     if (!pRenderDev || !pViewport || !pDest)
         return false;
 
-    auto pDevice = *reinterpret_cast<void**>(pRenderDev + nOffsetDevice);
+    auto pDevice = *reinterpret_cast<void**>(pRenderDev + renderDeviceDeviceOffset);
     const auto nDestX = *reinterpret_cast<int32_t*>(pViewport + nOffsetViewportSizeX);
     const auto nDestY = *reinterpret_cast<int32_t*>(pViewport + nOffsetViewportSizeY);
 

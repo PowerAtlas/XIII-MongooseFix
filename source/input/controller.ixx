@@ -3,6 +3,8 @@ module;
 #include <common.hxx>
 #include <Xinput.h>
 #include <format>
+#include "gamepad.inl"
+#include "input_owner.inl"
 
 export module controller;
 
@@ -43,36 +45,15 @@ static std::atomic<uint64_t> nRumbleUntil = 0;
 // Rumble, the menu cursor and stick navigation all follow whichever device produced input last.
 static std::atomic<bool> bPadInput = false;
 
-// Pad is not always on user 0. First slot that answers wins.
-static DWORD XInputUser()
+// The worker owns device selection. Rumble callbacks only post a motor request.
+static OptionalGamepad optionalPad;
+static std::atomic<uint32_t> motorRequest{0};
+static std::atomic<bool> stopPad{false};
+
+static void SetVibration(float left, float right)
 {
-    static DWORD nUser = 0;
-
-    XINPUT_STATE state{};
-    if (!pXInputGetState || pXInputGetState(nUser, &state) == ERROR_SUCCESS)
-        return nUser;
-
-    for (DWORD i = 0; i < XUSER_MAX_COUNT; i++)
-    {
-        if (pXInputGetState(i, &state) == ERROR_SUCCESS)
-        {
-            nUser = i;
-            break;
-        }
-    }
-
-    return nUser;
-}
-
-static void SetVibration(float fLeft, float fRight)
-{
-    if (!pXInputSetState)
-        return;
-
-    const auto Motor = [](float f) { return static_cast<WORD>(std::clamp(f, 0.0f, 1.0f) * 65535.0f); };
-
-    XINPUT_VIBRATION vibration{ Motor(fLeft), Motor(fRight) };
-    pXInputSetState(XInputUser(), &vibration);
+    const auto motor = [](float f) { return static_cast<uint32_t>(std::clamp(f, 0.0f, 1.0f) * 65535.0f); };
+    motorRequest = motor(left) | (motor(right) << 16);
 }
 
 static void StopRumble()
@@ -91,7 +72,9 @@ struct PadState
 static std::mutex mutexPad;
 static PadState padState{};
 
-static PadState ReadPad();
+static PadState DecodePad(const XINPUT_GAMEPAD& pad);
+static bool sdlReady = false;
+static bool xinputReady = false;
 static void PadThread();
 
 // All XInput on this thread: empty slots cost milliseconds and the first call initialises XInput.
@@ -113,7 +96,20 @@ static void StartPadThread()
             }
         }
 
-        if (!pXInputSetState || !pXInputGetState)
+        wchar_t exe[MAX_PATH]{};
+        const auto length = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        if (length && length < MAX_PATH)
+        {
+            const auto path = std::filesystem::path(exe).parent_path() / L"plugins" / L"Gamepad" / L"SDL3.dll";
+            if (GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES)
+            {
+                sdlReady = optionalPad.Start(path);
+                if (sdlReady) LogInfo("Controller: SDL3 polling, XInput fallback");
+                else LogWarn("Controller: optional SDL3 unavailable, using XInput");
+            }
+        }
+        xinputReady = pXInputSetState && pXInputGetState;
+        if (!xinputReady && !sdlReady)
         {
             LogWarn("Controller: XInput unavailable, no pad and no rumble");
             return;
@@ -126,20 +122,67 @@ static void StartPadThread()
 // Effects expire here too: menus fire test rumble while nothing else ticks.
 static void PadThread()
 {
-    for (;;)
+    DWORD slot = XUSER_MAX_COUNT;
+    uint64_t nextSearch = 0;
+    uint32_t previous = 0;
+    uint64_t previousUntil = 0;
+    bool usingSDL = false;
+    while (!stopPad)
     {
-        Sleep(8);
-
-        const auto state = ReadPad();
+        // Poll connected pads more often than one frame at 240 Hz. Keep idle discovery cheap.
+        Sleep(usingSDL || slot < XUSER_MAX_COUNT ? 2 : 8);
+        const auto now = GetTickCount64();
+        XINPUT_STATE input{};
+        const bool useSDL = sdlReady && optionalPad.Read(input.Gamepad, now);
+        const auto lastSlot = slot;
+        if (useSDL) slot = XUSER_MAX_COUNT;
+        else if (xinputReady)
+        {
+            if (slot < XUSER_MAX_COUNT && pXInputGetState(slot, &input) != ERROR_SUCCESS)
+                slot = XUSER_MAX_COUNT;
+            if (slot == XUSER_MAX_COUNT && now >= nextSearch)
+            {
+                nextSearch = now + 250;
+                for (DWORD i = 0; i < XUSER_MAX_COUNT; ++i)
+                    if (pXInputGetState(i, &input) == ERROR_SUCCESS) { slot = i; break; }
+            }
+        }
+        if (usingSDL != useSDL || slot != lastSlot)
+        {
+            LogInfo("Controller: {}", useSDL ? "SDL3 connected" :
+                slot < XUSER_MAX_COUNT ? "XInput connected" : "disconnected");
+            if (previous && lastSlot < XUSER_MAX_COUNT)
+            {
+                XINPUT_VIBRATION off{};
+                pXInputSetState(lastSlot, &off);
+            }
+            StopRumble();
+            usingSDL = useSDL;
+            previous = 0;
+        }
+        const auto state = useSDL || slot < XUSER_MAX_COUNT ? DecodePad(input.Gamepad) : PadState{};
         {
             std::scoped_lock lock(mutexPad);
             padState = state;
         }
-
-        const auto nUntil = nRumbleUntil.load();
-        if (nUntil && GetTickCount64() >= nUntil)
-            StopRumble();
+        const auto until = nRumbleUntil.load();
+        if (until && now >= until) StopRumble();
+        const auto motors = motorRequest.load();
+        if (previous != motors || (useSDL && motors && until != previousUntil))
+        {
+            previousUntil = until;
+            previous = motors;
+            XINPUT_VIBRATION vibration{static_cast<WORD>(motors), static_cast<WORD>(motors >> 16)};
+            if (useSDL) optionalPad.Vibrate(vibration.wLeftMotorSpeed, vibration.wRightMotorSpeed, nRumbleMilliseconds);
+            else if (slot < XUSER_MAX_COUNT) pXInputSetState(slot, &vibration);
+        }
     }
+    if (slot < XUSER_MAX_COUNT)
+    {
+        XINPUT_VIBRATION off{};
+        pXInputSetState(slot, &off);
+    }
+    optionalPad.Disconnect();
 }
 
 static void __fastcall StartEffect(void*, void*, int nPad, int, float fRumbleLeft, float fRumbleRight,
@@ -210,7 +253,8 @@ static constexpr auto nRightTriggerBit = 7;
 static constexpr auto nTriggerThreshold = 30;
 
 // Radial, so diagonals are not clipped square, rescaled so the live range still reaches full.
-static constexpr auto fPadDeadzone = 0.5f;
+// Radial dead zones. Keep small camera adjustments away from the neutral noise floor.
+static constexpr float moveDeadzone = 0.22f, lookDeadzone = 0.16f;
 
 // Measured: an axis binding multiplies the fed value by 20; SPEED=, DEADZONE= and XIII's
 // SpeedBase=1.0 are tokens the parser never reads. A full stick reached 1 against the keyboard's
@@ -257,21 +301,58 @@ static SafetyHookInline shCauseInputEvent{};
 // registers and the interaction loop walks off a garbage array.
 static std::unique_ptr<raw_mem> patchHideCursor;
 
-static void SetPadInput(bool bPad)
-{
-    if (bPadInput.exchange(bPad) != bPad && patchHideCursor)
-        patchHideCursor->Set(bPad);
+static InputOwner owner;
+static unsigned heldMouse = 0;
+static HCURSOR savedCursor = nullptr;
 
-    // The settings page draws its own cursor, so it needs the same answer this patch acts on.
-    MongooseMenuNotePadInput(bPad);
+// The native cursor may be restored by WM_SETCURSOR even when the game
+// skips drawing its own tile. Never change the system ShowCursor counter.
+static void SyncCursor(bool pad)
+{
+    if (!pad)
+    {
+        if (savedCursor && !GetCursor()) SetCursor(savedCursor);
+        savedCursor = nullptr;
+        return;
+    }
+    const auto window = GetActiveWindow();
+    if (!window || window != GetForegroundWindow() || !GetCursor()) return;
+    POINT pos{};
+    RECT client{};
+    if (GetCursorPos(&pos) && ScreenToClient(window, &pos)
+        && GetClientRect(window, &client) && PtInRect(&client, pos))
+        savedCursor = SetCursor(nullptr);
 }
 
-// Only buttons: pad axes go in through DirectAxis, never here.
+static void SetPadInput(bool pad)
+{
+    if (bPadInput.exchange(pad) == pad) return;
+    if (!pad)
+    {
+        owner.mouse();
+        StopRumble();
+    }
+    if (patchHideCursor) patchHideCursor->Set(pad);
+    MongooseMenuNotePadInput(pad);
+    SyncCursor(pad);
+    LogInfo("Input: {}", pad ? "controller" : "mouse / keyboard");
+}
+
+// Synthetic engine axes and key releases must not change the active device.
 static int __fastcall CauseInputEvent(void* pThis, void*, int nKey, int nAction, float fDelta)
 {
-    if (nAction == nInputActionPress || (nAction == nInputActionAxis && fDelta != 0.0f))
-        SetPadInput(nKey >= nKeyJoy1 && nKey < nKeyJoy1 + static_cast<int>(nButtonCount));
-
+    const bool mouseButton = nKey == 1 || nKey == 2 || nKey == 4;
+    if (nAction == nInputActionPress)
+    {
+        if (mouseButton) heldMouse |= nKey;
+        if (nKey < nKeyJoy1 || nKey == 0xEC || nKey == 0xED) SetPadInput(false);
+    }
+    else if (mouseButton && nAction == nInputActionRelease) heldMouse &= ~nKey;
+    else if (nAction == nInputActionAxis && (nKey == 0xE4 || nKey == 0xE5) && bPadInput)
+    {
+        if (!owner.movement(nKey == 0xE4, fDelta, GetTickCount64())) return 1;
+        SetPadInput(false);
+    }
     return shCauseInputEvent.fastcall<int>(pThis, nullptr, nKey, nAction, fDelta);
 }
 
@@ -321,9 +402,14 @@ static constexpr Layout aLayouts[] =
     { "CT_StrafeLookSameAxis",    "Grab", "PrevWeapon", "AltFire | onrelease UnFire", "Jump", "aTurn", "aStrafe" },
 };
 
-static void ApplyBindings(void* pViewport)
+static int appliedLayout = -1;
+static void* boundPlayer = nullptr;
+static void* boundViewport = nullptr;
+
+static void ApplyBindings(void* pViewport, void* player)
 {
-    if (!pStaticExec || !ppGLog)
+    const int selected = std::clamp(MongooseFixSettings.GetInt(PREF_PADLAYOUT), 0, 3);
+    if (!pViewport || !pStaticExec || !ppGLog || (boundViewport == pViewport && boundPlayer == player && appliedLayout == selected))
         return;
 
     const auto Exec = [](const std::string& command) { pStaticExec(command.c_str(), *ppGLog); };
@@ -331,7 +417,7 @@ static void ApplyBindings(void* pViewport)
     for (auto szCommand : aButtonBindings)
         Exec(szCommand);
 
-    const auto& layout = aLayouts[std::clamp(MongooseFixSettings.GetInt(PREF_PADLAYOUT), 0, 3)];
+    const auto& layout = aLayouts[selected];
 
     Exec(std::format("SET XIIIPlayerController ConfigType {}", layout.szConfigType));
     Exec(std::format("SET Input Joy1 {}", layout.szJoy1));
@@ -345,19 +431,16 @@ static void ApplyBindings(void* pViewport)
 
     if (pOptimizeInputBindings)
         pOptimizeInputBindings(pViewport);
+    appliedLayout = selected;
+    boundViewport = pViewport;
+    boundPlayer = player;
 }
 
-static PadState ReadPad()
+static PadState DecodePad(const XINPUT_GAMEPAD& pad)
 {
     PadState state{};
 
-    XINPUT_STATE input{};
-    if (!pXInputGetState || pXInputGetState(XInputUser(), &input) != ERROR_SUCCESS)
-        return state;
-
-    const auto& pad = input.Gamepad;
-
-    const auto Stick = [](SHORT nX, SHORT nY, float& fOutX, float& fOutY)
+    const auto Stick = [](SHORT nX, SHORT nY, float fPadDeadzone, float& fOutX, float& fOutY)
     {
         const auto fX = std::clamp(nX / 32767.0f, -1.0f, 1.0f);
         const auto fY = std::clamp(nY / 32767.0f, -1.0f, 1.0f);
@@ -372,8 +455,8 @@ static PadState ReadPad()
     };
 
     state.bConnected = true;
-    Stick(pad.sThumbLX, pad.sThumbLY, state.fLeftX, state.fLeftY);
-    Stick(pad.sThumbRX, pad.sThumbRY, state.fRightX, state.fRightY);
+    Stick(pad.sThumbLX, pad.sThumbLY, moveDeadzone, state.fLeftX, state.fLeftY);
+    Stick(pad.sThumbRX, pad.sThumbRY, lookDeadzone, state.fRightX, state.fRightY);
 
     for (size_t i = 0; i < nButtonCount; i++)
         if (aButtons[i] && (pad.wButtons & aButtons[i]))
@@ -401,9 +484,30 @@ static void FeedPad(void* pViewport)
         state = padState;
     }
 
-    if (!state.bConnected)
+    if (state.bConnected && owner.pad(state.fLeftX, state.fLeftY,
+        state.fRightX, state.fRightY, state.nButtons))
+    {
+        for (int key : {1, 2, 4})
+            if (heldMouse & key) pCauseInputEvent(pViewport, key, nInputActionRelease, 0.f);
+        heldMouse = 0;
+        SetPadInput(true);
+    }
+    if (!state.bConnected || !bPadInput)
+    {
+        for (size_t i = 0; i < nButtonCount; ++i)
+            if (nHeldButtons & (1u << i))
+                pCauseInputEvent(pViewport, nKeyJoy1 + static_cast<int>(i), nInputActionRelease, 0.0f);
+        nHeldButtons = 0;
+        if (!state.bConnected)
+        {
+            owner = {};
+            SetPadInput(false);
+        }
         return;
+    }
 
+    state.nButtons &= ~owner.suppressed;
+    SyncCursor(true);
     if (!bPadActive)
     {
         if (!state.nButtons && !state.fLeftX && !state.fLeftY && !state.fRightX && !state.fRightY)
@@ -428,17 +532,16 @@ static void FeedPad(void* pViewport)
     if (!pInput)
         return;
 
-    // Sticks, since only buttons reach the CauseInputEvent hook.
-    if (state.fLeftX || state.fLeftY || state.fRightX || state.fRightY)
-        SetPadInput(true);
-
     const auto fLookScale = fInputRange / fEngineAxisScale;
     const auto fMoveScale = fLookScale / fFrameFactor;
 
+    // Goofy layouts swap strafe and turn. Compensate movement on its actual axis.
+    // Follow the binding that is live for this sample, even during an INI reload.
+    const bool swapped = boundViewport == pViewport && appliedLayout >= 0 && (appliedLayout & 1) != 0;
     // DirectInput reported the look axis upside down; the engine kept that convention.
-    pDirectAxis(pInput, nKeyJoyX, state.fLeftX * fMoveScale, fFrameDelta);
+    pDirectAxis(pInput, nKeyJoyX, state.fLeftX * (swapped ? fLookScale : fMoveScale), fFrameDelta);
     pDirectAxis(pInput, nKeyJoyY, state.fLeftY * fMoveScale, fFrameDelta);
-    pDirectAxis(pInput, nKeyJoyU, state.fRightX * fLookScale, fFrameDelta);
+    pDirectAxis(pInput, nKeyJoyU, state.fRightX * (swapped ? fMoveScale : fLookScale), fFrameDelta);
     pDirectAxis(pInput, nKeyJoyV, -state.fRightY * fLookScale, fFrameDelta);
 
     for (size_t i = 0; i < nButtonCount; i++)
@@ -509,7 +612,12 @@ static void __fastcall NativeTick(void* pThis, void*, float fDeltaTime)
 
     if (!shNativeKeyEvent || !bPadInput
         || !*reinterpret_cast<int*>(static_cast<uint8_t*>(pThis) + nMenuStackNumOffset))
+    {
+        nNavKey = 0;
+        fNavTimer = 0;
+        bNavRepeating = false;
         return;
+    }
 
     // Skipping the branch skips the LastMouse write inside it, so UGUIVertList::Draw would see
     // HasMouseMoved every frame and drag the selection back under the cursor.
@@ -523,6 +631,7 @@ static void __fastcall NativeTick(void* pThis, void*, float fDeltaTime)
         state = padState;
     }
 
+    state.nButtons &= ~owner.suppressed;
     // Vertical wins a diagonal: menus are lists.
     int nKey = 0;
     if (state.fLeftY > fNavThreshold)
@@ -589,7 +698,7 @@ static SafetyHookInline shDealWithPlayerInputEvent{};
 using fnGetOuter = void*(__thiscall*)(void*);
 static fnGetOuter pGetOuter = nullptr;
 
-static float fPadSensitivity = 1.0f;
+static std::atomic<float> fPadSensitivity{1.0f};
 
 // APlayerController::fLookSpeed, the pad look slider. Mouse never passes through it.
 static constexpr auto nLookSpeedOffset = 0x380;
@@ -613,9 +722,9 @@ static float PadLookFactor()
 {
     const auto fEngineScale = PlayerAxisScale();
     if (fEngineScale == 0.0f)
-        return fPadSensitivity;
+        return fPadSensitivity.load(std::memory_order_relaxed);
 
-    return fPadSensitivity * fStockFieldOfView * fFovFactor / fEngineScale;
+    return fPadSensitivity.load(std::memory_order_relaxed) * fStockFieldOfView * fFovFactor / fEngineScale;
 }
 
 // Sensitivity applied around the original, not after: aTurn and aLookUp hold pure pad values only
@@ -640,19 +749,14 @@ static void __fastcall DealWithPlayerInputEvent(void* pThis, void*, float fDelta
 
     if (bPadActive)
     {
-        // Rebound when the layout moves: the binds are console commands, and the ini watcher's
-        // thread is no place to run them.
-        static auto nAppliedLayout = -1;
-
-        if (pLastViewport && nAppliedLayout != MongooseFixSettings.GetInt(PREF_PADLAYOUT))
+        // A player exists here. Always bind outside the loader lock and INI watcher.
+        ApplyBindings(pLastViewport, pThis);
+        if (bPadInput)
         {
-            nAppliedLayout = MongooseFixSettings.GetInt(PREF_PADLAYOUT);
-            ApplyBindings(pLastViewport);
+            Input(nViewTurnAccOffset) = 1.0f;
+            Input(nViewTurnBoostOffset) = 0.0f;
+            Input(nViewUpAccOffset) = 1.0f;
         }
-
-        Input(nViewTurnAccOffset) = 1.0f;
-        Input(nViewTurnBoostOffset) = 0.0f;
-        Input(nViewUpAccOffset) = 1.0f;
     }
 
     auto& fLookSpeed = *reinterpret_cast<float*>(static_cast<uint8_t*>(pController) + nLookSpeedOffset);
@@ -772,6 +876,6 @@ public:
         MongooseFix::onWinDrvInitEvent() += []() { InitWinDrv(); };
         MongooseFix::onGUIInitEvent() += []() { InitGUI(); };
         MongooseFix::onEngineInitEvent() += []() { InitEngine(); };
-        MongooseFix::onShutdownEvent() += []() { StopRumble(); };
+        MongooseFix::onShutdownEvent() += []() { StopRumble(); stopPad = true; };
     }
 } Controller;

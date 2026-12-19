@@ -1,0 +1,24 @@
+[package]
+name = "strand_patch"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+publish = false
+default-run = "strand_patch"
+
+[[bin]]
+name = "rc3"
+path = "src/rc3.rs"
+
+[dependencies]
+anyhow = "1"
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+
+[profile.release]
+strip = true
+lto = "thin"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }

@@ -1,6 +1,7 @@
 module;
 
 #include <common.hxx>
+#include "view_scale.hpp"
 
 export module fov;
 
@@ -78,6 +79,22 @@ static void Apply(uintptr_t& nRegister)
     std::memcpy(&nRegister, &fValue, sizeof(fValue));
 }
 
+// Only the primary world pass carries gameplay magnification. Ignore HUD and projection helpers.
+static std::atomic<float> cameraScale{1.0f};
+
+export float CameraInputScale()
+{
+    return cameraScale.load(std::memory_order_relaxed);
+}
+
+static void ApplyWorld(SafetyHookContext& ctx)
+{
+    float angle;
+    std::memcpy(&angle, &ctx.ecx, sizeof(angle));
+    cameraScale.store(camera_input::scale(angle, fStockFieldOfView), std::memory_order_relaxed);
+    Apply(ctx.ecx);
+}
+
 static void ApplyToContext(SafetyHookContext& ctx)
 {
     Apply(ctx.ecx);
@@ -124,7 +141,7 @@ static void InitEngine()
 
     // Hooked one instruction past the load, so the register already holds the value.
     if (!patternWorld.empty())
-        mhWorldPass = safetyhook::create_mid(patternWorld.get_first(9), ApplyToContext);
+        mhWorldPass = safetyhook::create_mid(patternWorld.get_first(9), ApplyWorld);
 
     if (!patternOverlay.empty())
         mhOverlayPass = safetyhook::create_mid(patternOverlay.get_first(19), ApplyToContext);

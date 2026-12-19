@@ -4,6 +4,9 @@
 #include <chrono>
 #include "frame_window.hpp"
 #include "texture_cache.inl"
+#include "texture_headroom.inl"
+#include <charconv>
+#include "strand_uniform.hpp"
 #include <filesystem>
 #include <fstream>
 #include "d3d8to9.hpp"
@@ -16,9 +19,14 @@
 #include <mutex>
 #include <unordered_map>
 #include <vector>
+#include "dds_reader.inl"
+#include "comic_coverage.inl"
+#include "campaign.hpp"
 
 // See hd_textures.hpp.
 
+extern "C" unsigned MongooseAmmoVariant();
+static constexpr uint64_t ammoBase = 0x4D4649434F4E0000ull;
 static std::mutex mHD;
 static bool bLogUploads = false;
 static HDTexturesLogFn pfnLog = nullptr;
@@ -77,14 +85,21 @@ static uint64_t Fnv(uint64_t nHash, const uint8_t *p, size_t n)
 }
 
 using Cache = TextureCache<IDirect3DTexture9>;
-static Cache hd{ {}, 128u << 20 }, generated{ {}, 1024u << 20 };
+static Cache hd{ 128u << 20 }, generated{ 1024u << 20 };
 static IDirect3DDevice9 *cacheDevice = nullptr;
-static std::atomic_bool generatedEnabled{false}, discardGenerated{false};
+// One atomic snapshot per bind prevents mixing the two packs on a watcher update.
+enum class TextureMode { Classic, Upscale, Generated, LegacyCombined };
+#ifdef MONGOOSE_FRAME_POLICY
+extern "C" uint32_t __cdecl mongoose_grace_ms(uint64_t, uint64_t, uint64_t);
+extern "C" uint32_t __cdecl mongoose_hitch_class(double);
+#endif
+static std::atomic<TextureMode> textureMode{TextureMode::Classic};
 
-void SetGeneratedEnabled(bool enabled)
+void SetTextureMode(int choice, bool independent)
 {
-	if (generatedEnabled.exchange(enabled) && !enabled)
-		discardGenerated.store(true);
+    const auto mode = choice == 2 ? (independent ? TextureMode::Generated : TextureMode::LegacyCombined)
+        : choice == 1 ? TextureMode::Upscale : TextureMode::Classic;
+    textureMode.store(mode);
 }
 
 void ReleaseTextureCaches(IDirect3DDevice9 *device)
@@ -98,12 +113,13 @@ void ReleaseTextureCaches(IDirect3DDevice9 *device)
 	}
 }
 
+static UINT maxGeneratedEdge = 4096;
 #include "benchmark.inl"
 
 static unsigned materialsSeen = 0;
 static bool Diagnostics()
 {
-    static const bool enabled = GetEnvironmentVariableA("MONGOOSE_SCENE_PROBE", nullptr, 0) > 0;
+    static const bool enabled = EnvSet("MONGOOSE_SCENE_PROBE");
     return enabled;
 }
 
@@ -145,6 +161,85 @@ void ProbeScene(IDirect3DDevice9 *device)
     if (texture) texture->Release();
 }
 
+static bool ManagedUploads();
+
+// GlobalMemoryStatusEx can report nearly 4 GiB available even when much of
+// the Win32 address range is already mapped. Count free regions explicitly.
+struct FreeSpace { uint64_t bytes, largest; };
+static FreeSpace SampleAddressSpace()
+{
+	SYSTEM_INFO info{};
+	GetSystemInfo(&info);
+	const auto end = reinterpret_cast<uintptr_t>(info.lpMaximumApplicationAddress);
+	uint64_t freeBytes = 0, largest = 0;
+	uintptr_t address = reinterpret_cast<uintptr_t>(info.lpMinimumApplicationAddress);
+	while (address < end)
+	{
+		MEMORY_BASIC_INFORMATION region{};
+		if (!VirtualQuery(reinterpret_cast<void*>(address), &region, sizeof(region))) return {};
+		auto next = reinterpret_cast<uintptr_t>(region.BaseAddress) + region.RegionSize;
+		if (next <= address) return {};
+		if (region.State == MEM_FREE)
+		{
+			freeBytes += next - address;
+			largest = (std::max)(largest, uint64_t(next - address));
+		}
+		address = next;
+	}
+	Log("Wine memory: free_va_mib=%llu largest_mib=%llu generated_mib=%zu hd_mib=%zu",
+		freeBytes >> 20, largest >> 20, generated.resident >> 20, hd.resident >> 20);
+	return {freeBytes, largest};
+}
+
+// Keep the active scene, but retire old managed copies from previous maps.
+// Sample once per interval and amortize releases over several frames.
+static void MaintainManagedCache()
+{
+	using namespace std::chrono;
+	static auto next = steady_clock::now() + seconds(8);
+	static uint64_t previous = 0, cutoff = 0;
+	const auto now = steady_clock::now();
+	if (now >= next)
+	{
+		next = now + seconds(8);
+		cutoff = previous;
+		previous = generated.frame;
+		SampleAddressSpace();
+	}
+	if (cutoff && !generated.TrimIdle(cutoff, 192u << 20, 2))
+		cutoff = 0;
+}
+
+// Delay release only for a quick round trip through the pack selector.
+// Never sample VA in the steady-state bind path. A reset still drops all resources.
+static void RetireGenerated(TextureMode mode, HRESULT result)
+{
+#ifdef MONGOOSE_FRAME_POLICY
+    static ULONGLONG deadline = 0;
+    if (!generated.resident || (mode != TextureMode::Classic && mode != TextureMode::Upscale))
+    {
+        if (deadline && generated.resident)
+            Log("Texture cache: resumed %zu MiB", generated.resident >> 20);
+        deadline = 0;
+        return;
+    }
+    const auto now = GetTickCount64();
+    if (!deadline && SUCCEEDED(result))
+    {
+        const auto available = SampleAddressSpace();
+        const auto grace = mongoose_grace_ms(generated.resident, available.bytes, available.largest);
+        Log("Texture cache: grace_ms=%u", grace);
+        deadline = now + grace;
+    }
+    if (SUCCEEDED(result) && now < deadline) return;
+    deadline = 0;
+    generated.Clear();
+#else
+    if (generated.resident && (mode == TextureMode::Classic || mode == TextureMode::Upscale))
+        generated.Clear();
+#endif
+}
+
 void RecordPresent(IDirect3DDevice9 *device, HRESULT result)
 {
 	// Settings may change on the watcher thread. Retire GPU objects here only.
@@ -152,14 +247,15 @@ void RecordPresent(IDirect3DDevice9 *device, HRESULT result)
 		std::lock_guard lock(mHD);
 		hd.NextFrame();
 		generated.NextFrame();
-		if (discardGenerated.exchange(false) && !generatedEnabled.load())
-			generated.Clear();
+		if (ManagedUploads() && generated.resident && SUCCEEDED(result))
+			MaintainManagedCache();
+		const auto mode = textureMode.load();
+		RetireGenerated(mode, result);
+		if (hd.resident && (mode == TextureMode::Classic || mode == TextureMode::Generated))
+			hd.Clear();
 	}
 
-	static const bool enabled = [] {
-		char value[2]{};
-		return GetEnvironmentVariableA("MONGOOSE_PERF_LOG", value, sizeof(value)) == 1 && value[0] == '1';
-	}();
+	static const bool enabled = EnvOn("MONGOOSE_PERF_LOG");
 	const bool reset = UpdateBenchmark(device, result);
 
 	using Clock = std::chrono::steady_clock;
@@ -175,8 +271,7 @@ void RecordPresent(IDirect3DDevice9 *device, HRESULT result)
 	if (running)
 	{
 		std::lock_guard lock(mHD);
-		route.Sample(hd.resident, generated.resident, hd.failures + generated.failures != startFailures ||
-			hd.deferred + generated.deferred != startDeferred);
+		route.Sample(hd.resident, generated.resident, startHD.Since(hd), startGenerated.Since(generated));
 	}
 	const auto now = Clock::now();
 	const auto last = previous;
@@ -245,11 +340,57 @@ void HDTexturesConfigure(const std::wstring &folder, bool bLog, HDTexturesLogFn 
 	IndexFiles(folder, false);
 }
 
+enum class Cast { Default, Bank, Beach };
+static std::atomic<Cast> activeCast{Cast::Default};
+static constexpr uint64_t castBase = 0x4D4642414E4B0000ull;
+static constexpr struct { uint64_t key; bool enemy; } castKeys[] = {
+    {0x469040CB1F6CB974ull, false}, // XIIITex
+    {0x0972E46EB977E6A8ull, false}, // AmosTex
+    {0x119120C94ED3423Eull, false}, // WinslowTex
+    {0x43D16B860F11FE17ull, false}, // Bank1Tex
+    {0x20B4880D96ACF787ull, false}, // Bank2Tex
+    {0x80F69F0FA31A2EABull, true}, // Tueur4Tex
+    {0x148831219FC2794Full, true}, // Tueur2Tex
+    {0x563DBFBF28E1A578ull, true}, // Tueur1Tex
+    {0xE2EDE6AB0DFB3C98ull, false}, // Employee1Tex
+    {0xC8E398716D24D13Full, true}, // SPADSTex
+    {0x09CC2471DCE584A5ull, false}, // FBITex
+    {0x9506E845447B9A51ull, false}, // GardienTex
+    {0x2C6C06AAF8D95A97ull, false}, // JessicaTex
+    {0xB0A576993D6853F4ull, false}, // JonesTex
+    {0x7E31E517E8615133ull, true}, // MangousteTex
+};
+
+void SelectCast(const char* map)
+{
+    activeCast.store(!std::strcmp(map, "banque01") ? Cast::Bank :
+                     !std::strcmp(map, "plage01") ? Cast::Beach : Cast::Default);
+}
+
 size_t IndexGenerated(const std::wstring &folder)
 {
 	std::lock_guard lock(mHD);
 	IndexFiles(folder, true);
-	return generated.files.size();
+	const auto count = generated.files.size();
+    for (unsigned i = 0; i < std::size(castKeys); ++i)
+    {
+        wchar_t name[40]{};
+        swprintf_s(name, L"\\Banque01\\%016llX.dds", castKeys[i].key);
+        const auto path = folder + name;
+        WIN32_FILE_ATTRIBUTE_DATA data{};
+        if (GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data) &&
+            !data.nFileSizeHigh && data.nFileSizeLow > 128 && data.nFileSizeLow < (32u << 20))
+            generated.files.emplace(castBase + i, Cache::Entry{path, data.nFileSizeLow});
+    }
+    for (unsigned i = 1; i <= 10; ++i)
+    {
+        const auto path = folder + L"\\Icons\\" + std::to_wstring(i) + L".dds";
+        WIN32_FILE_ATTRIBUTE_DATA data{};
+        if (GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data) &&
+            !data.nFileSizeHigh && data.nFileSizeLow > 128 && data.nFileSizeLow < 1048576)
+            generated.files.emplace(ammoBase + i, Cache::Entry{path, data.nFileSizeLow});
+    }
+    return count;
 }
 
 size_t HDTexturesIndexed()
@@ -259,7 +400,46 @@ size_t HDTexturesIndexed()
 }
 
 // Use existing DDS levels only. Keep single-level art and gallery images intact.
-static UINT maxGeneratedEdge = 4096;
+// The Wine/DXVK crash in the 32-bit pilot occurred inside UpdateTexture.
+// Use lockable managed resources there, avoiding the explicit staging copy.
+static bool ManagedUploads()
+{
+    static const bool wine = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
+    return wine;
+}
+
+// Probe once on the first replacement bind after device creation/reset.
+// Wine usually maps the Linux root to Z:. Ignore absent sysfs and other GPUs.
+static bool LowUploadHeadroom(IDirect3DDevice9 *device)
+{
+    D3DDEVICE_CREATION_PARAMETERS creation{};
+    IDirect3D9 *api = nullptr;
+    D3DADAPTER_IDENTIFIER9 adapter{};
+    if (FAILED(device->GetCreationParameters(&creation)) ||
+        FAILED(device->GetDirect3D(&api)) || !api)
+        return false;
+    auto hr = api->GetAdapterIdentifier(creation.AdapterOrdinal, 0, &adapter);
+    api->Release();
+    if (FAILED(hr) || adapter.VendorId != 0x1002) return false;
+
+    return TextureHeadroom::Constrained(adapter.DeviceId,
+        [](unsigned card, const char* key) -> uint64_t {
+            char path[128], data[40]{};
+            snprintf(path, sizeof(path), R"(Z:\sys\class\drm\card%u\device\%s)", card, key);
+            auto f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (f == INVALID_HANDLE_VALUE) return 0;
+            DWORD length = 0;
+            const auto ok = ReadFile(f, data, sizeof(data), &length, nullptr);
+            CloseHandle(f);
+            if (!ok || !length) return 0;
+            uint64_t value = 0;
+            const bool hex = length >= 2 && data[0] == '0' && data[1] == 'x';
+            auto result = std::from_chars(data + (hex ? 2 : 0), data + length, value, hex ? 16 : 10);
+            return result.ec == std::errc{} ? value : 0;
+        });
+}
+
 static UINT GeneratedEdge(IDirect3DDevice9 *device)
 {
 	char value[8]{};
@@ -270,6 +450,16 @@ static UINT GeneratedEdge(IDirect3DDevice9 *device)
 	}
 	if (configuredEdge == 2048 || configuredEdge == 4096)
 		return configuredEdge;
+	// Leave address space for managed backing storage. Explicit choices win.
+	if (ManagedUploads())
+    {
+        if (LowUploadHeadroom(device))
+        {
+            Log("Wine: low VRAM and GTT headroom, using 1024 for Auto mip chains");
+            return 1024;
+        }
+        return 2048;
+    }
 	IDirect3DSurface9 *back = nullptr;
 	if (FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)) || !back)
 		return 4096;
@@ -279,11 +469,10 @@ static UINT GeneratedEdge(IDirect3DDevice9 *device)
 	return SUCCEEDED(hr) && (std::max)(desc.Width, desc.Height) <= 1920 ? 2048 : 4096;
 }
 
-// Keep gallery images managed. World textures live in the default pool with
-// only a temporary upload surface, released immediately after UpdateTexture.
+// Native Windows streams world textures through a temporary upload surface.
 template<class Reserve>
 static IDirect3DTexture9 *LoadDDS(IDirect3DDevice9 *pDevice, const std::wstring &path,
-	size_t expected, UINT maxEdge, Reserve reserve)
+	size_t expected, UINT maxEdge, Reserve reserve, uint64_t generatedKey = 0)
 {
 	struct Input
 	{
@@ -294,18 +483,24 @@ static IDirect3DTexture9 *LoadDDS(IDirect3DDevice9 *pDevice, const std::wstring 
 			DWORD got = 0;
 			return ReadFile(file, dst, bytes, &got, nullptr) && got == bytes;
 		}
-	} input{ CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr) };
+	} input{ CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr) };
 	LARGE_INTEGER size{};
 	uint32_t header[32]{};
+	// DDS header field offsets in 32-bit words, per the DDS layout.
+	constexpr size_t ddsHeight = 12, ddsWidth = 16, ddsMipMapCount = 28;
+	constexpr size_t ddsPixelFlags = 80, ddsFourCC = 84, ddsRGBBitCount = 88;
+	constexpr size_t ddsMaskR = 92, ddsMaskG = 96, ddsMaskB = 100;
+	constexpr size_t ddsHeaderBytes = 128;
+	constexpr uint64_t ddsMaxFileBytes = 256ull << 20;	// sanity cap for an untrusted header
 	if (input.file == INVALID_HANDLE_VALUE || !GetFileSizeEx(input.file, &size) ||
-		size.QuadPart <= 128 || size.QuadPart >= (256 << 20) || (expected && size.QuadPart != expected) ||
+		size.QuadPart <= ddsHeaderBytes || size.QuadPart >= ddsMaxFileBytes || (expected && size.QuadPart != expected) ||
 		!input.Read(header, sizeof(header)) || header[0] != MAKEFOURCC('D','D','S',' ') || header[1] != 124)
 		return nullptr;
 
 	auto U32 = [&](size_t offset) { return header[offset / 4]; };
-	const UINT Height = U32(12), Width = U32(16);
-	const UINT nMips = (std::max)(1u, U32(28));
-	const auto nPixelFlags = U32(80), nFourCC = U32(84), nBits = U32(88);
+	const UINT Height = U32(ddsHeight), Width = U32(ddsWidth);
+	const auto nMips = (std::max)(1u, U32(ddsMipMapCount));
+	const auto nPixelFlags = U32(ddsPixelFlags), nFourCC = U32(ddsFourCC), nBits = U32(ddsRGBBitCount);
 
 	D3DFORMAT Format;
 	if (nPixelFlags & 0x4)   // DDPF_FOURCC
@@ -315,7 +510,7 @@ static IDirect3DTexture9 *LoadDDS(IDirect3DDevice9 *pDevice, const std::wstring 
 		else if (nFourCC == MAKEFOURCC('D', 'X', 'T', '5')) Format = D3DFMT_DXT5;
 		else return nullptr;
 	}
-	else if (nBits == 32 && U32(92) == 0x00FF0000 && U32(96) == 0x0000FF00 && U32(100) == 0x000000FF)
+	else if (nBits == 32 && U32(ddsMaskR) == 0x00FF0000 && U32(ddsMaskG) == 0x0000FF00 && U32(ddsMaskB) == 0x000000FF)
 		Format = (nPixelFlags & 0x1) ? D3DFMT_A8R8G8B8 : D3DFMT_X8R8G8B8;
 	else
 		return nullptr;
@@ -327,7 +522,7 @@ static IDirect3DTexture9 *LoadDDS(IDirect3DDevice9 *pDevice, const std::wstring 
 		return nullptr;
 
 	// Validate the full chain before allocating anything from an untrusted header.
-	size_t total = 128, skip = 0;
+	size_t total = ddsHeaderBytes, skip = 0;
 	UINT first = 0;
 	for (UINT level = 0; level < nMips; ++level)
 	{
@@ -338,7 +533,7 @@ static IDirect3DTexture9 *LoadDDS(IDirect3DDevice9 *pDevice, const std::wstring 
 		if (level + 1 < nMips && ((std::max)(Width, Height) >> level) > maxEdge)
 		{
 			first = level + 1;
-			skip = total - 128;
+			skip = total - ddsHeaderBytes;
 		}
 	}
 	if (total > size.QuadPart || !reserve(total - skip))
@@ -348,10 +543,14 @@ static IDirect3DTexture9 *LoadDDS(IDirect3DDevice9 *pDevice, const std::wstring 
 
 	IDirect3DTexture9 *pTexture = nullptr;
 	const UINT w = (std::max)(1u, Width >> first), h = (std::max)(1u, Height >> first);
-	const auto pool = expected ? D3DPOOL_SYSTEMMEM : D3DPOOL_MANAGED;
+	const auto pool = expected && !ManagedUploads() ? D3DPOOL_SYSTEMMEM : D3DPOOL_MANAGED;
 	if (FAILED(pDevice->CreateTexture(w, h, nMips - first, 0, Format, pool, &pTexture, nullptr)))
 		return nullptr;
 
+	// LoadDDS is serialized under mHD, including gallery loads.
+	static unsigned char scratch[65536];
+	auto read = [&](void* dst, size_t bytes) { return input.Read(dst, static_cast<DWORD>(bytes)); };
+	DdsReader<decltype(read)> payload{read, total - skip - ddsHeaderBytes, scratch};
 	for (UINT level = first; level < nMips; ++level)
 	{
 		UINT bytes, rows;
@@ -364,10 +563,14 @@ static IDirect3DTexture9 *LoadDDS(IDirect3DDevice9 *pDevice, const std::wstring 
 		}
 		bool ok = rect.pBits && rect.Pitch >= static_cast<int>(bytes);
 		if (ok && rect.Pitch == bytes)
-			ok = input.Read(rect.pBits, bytes * rows);
+			ok = payload.copy(rect.pBits, bytes * rows);
 		else
 			for (UINT y = 0; ok && y < rows; ++y)
-				ok = input.Read(static_cast<uint8_t *>(rect.pBits) + size_t(y) * rect.Pitch, bytes);
+				ok = payload.copy(static_cast<uint8_t *>(rect.pBits) + size_t(y) * rect.Pitch, bytes);
+		if (ok && generatedKey && (Format == D3DFMT_DXT5 || Format == D3DFMT_DXT1))
+			ComicCoverage::apply(generatedKey, rect.pBits, rect.Pitch, bytes, rows, Format == D3DFMT_DXT5);
+		if (ok && generatedKey == StrandUniform::key && Format == D3DFMT_DXT1 && Width == 4096 && Height == Width && nMips == 13)
+			StrandUniform::bindCloth(rect.pBits, rect.Pitch, Width >> level);
 		if (FAILED(pTexture->UnlockRect(level - first)) || !ok)
 		{
 			pTexture->Release();
@@ -375,7 +578,7 @@ static IDirect3DTexture9 *LoadDDS(IDirect3DDevice9 *pDevice, const std::wstring 
 		}
 	}
 
-	if (expected)
+	if (pool == D3DPOOL_SYSTEMMEM)
 	{
 		IDirect3DTexture9 *gpu = nullptr;
 		auto hr = pDevice->CreateTexture(w, h, nMips - first, 0, Format, D3DPOOL_DEFAULT, &gpu, nullptr);
@@ -432,12 +635,18 @@ uint64_t HDTexturesOnUpload(IDirect3DTexture9 *pTexture, const void *pBits, int 
 	return it != hd.files.end() || generated.files.count(nHash) || ProfilePart(nHash) >= 0 ? nHash : 0;
 }
 
+void SetMarbleCandidate(bool enabled);
+void MakeMarbleMap(IDirect3DDevice9*, IDirect3DTexture9*);
+static bool IsMarble(uint64_t key) { return key == 0x9C7F68FE63C49D9Aull || key == 0x2EF1D7291BC140D5ull; }
 void MarkShore(IDirect3DTexture9 *texture, uint64_t key);
+// The cache decides admission before repeating a synchronous DDS read.
 static IDirect3DTexture9 *Lookup(Cache &cache, IDirect3DDevice9 *device, uint64_t key)
 {
 	return cache.Lookup(key, [&](const Cache::Entry &slot, auto reserve) {
-		auto image = LoadDDS(device, slot.path, slot.fileBytes, &cache == &generated ? maxGeneratedEdge : 8192, reserve);
+		auto image = LoadDDS(device, slot.path, slot.fileBytes, &cache == &generated ? maxGeneratedEdge : 8192, reserve,
+			&cache == &generated ? key : 0);
 		if (&cache == &generated) MarkShore(image, key);
+        if (&cache == &generated && IsMarble(key)) MakeMarbleMap(device,image);
 		if (!slot.retryAt && (!image || bLogUploads))
 			Log("%s: %016llX %s", &cache == &generated ? "Generated" : "HD Textures",
 				key, image ? "loaded" : "load failed, using fallback");
@@ -454,6 +663,7 @@ HRESULT BindReplacement(IDirect3DDevice9 *device, DWORD stage, uint64_t key, IDi
 		generated.Clear();
 		cacheDevice = device;
 		maxGeneratedEdge = GeneratedEdge(device);
+		Log("DDS uploads: %s", ManagedUploads() ? "managed (Wine)" : "staged");
 		Log("Generated: maximum mip edge %u (single-level assets unchanged)", maxGeneratedEdge);
 	}
 
@@ -463,14 +673,28 @@ HRESULT BindReplacement(IDirect3DDevice9 *device, DWORD stage, uint64_t key, IDi
 	try
 	{
 		IDirect3DTexture9 *image = nullptr;
-		if (part < 0 && generatedEnabled.load(std::memory_order_relaxed))
+		const auto mode = textureMode.load();
+		const bool artwork = mode == TextureMode::Generated || mode == TextureMode::LegacyCombined;
+		if (artwork && key == 0x2083390848C554C3ull)
+            if (const auto variant = MongooseAmmoVariant())
+                image = Lookup(generated, device, ammoBase + variant);
+        const auto cast = activeCast.load();
+        if (!image && part < 0 && artwork && cast != Cast::Default)
+            for (unsigned i = 0; i < std::size(castKeys); ++i)
+                if (castKeys[i].key == key && (cast == Cast::Bank || castKeys[i].enemy))
+                {
+                    image = Lookup(generated, device, castBase + i);
+                    break;
+                }
+        if (!image && part < 0 && artwork)
 			image = Lookup(generated, device, key);
-		if (!image)
+		if (!image && (mode == TextureMode::Upscale || mode == TextureMode::LegacyCombined))
 			image = Lookup(hd, device, key);
 		if (!image)
 			image = original;
-		if (part >= 0)
+		if (part >= 0 && artwork)
 			return BindProfile(device, stage, part, image);
+        if (!stage) SetMarbleCandidate(artwork && IsMarble(key) && image != original);
 		return device->SetTexture(stage, image);
 	}
 	catch (const std::bad_alloc &)

@@ -4,6 +4,11 @@ newoption {
     description = "Current version",
 }
 
+newoption {
+    trigger = "with-frame-policy",
+    description = "Build the optional Rust frame and texture policy (i686-pc-windows-msvc)"
+}
+
 workspace "XIIIMongooseFix"
    configurations { "Release", "Debug" }
    architecture "x86"
@@ -21,28 +26,16 @@ workspace "XIIIMongooseFix"
    defines { "rsc_LegalCopyright=\"MIT license\""}
    defines { "rsc_InternalName=\"%{prj.name}\"", "rsc_ProductName=\"%{prj.name}\"", "rsc_OriginalFilename=\"%{cfg.buildtarget.name}\"" }
    defines { "rsc_FileDescription=\"XIII Mongoose Fix\"" }
-   defines { "rsc_UpdateUrl=\"https://github.com/TGP482/XIII-Mongoose-Fix\"" }
+   defines { "rsc_UpdateUrl=\"https://github.com/PowerAtlas/XIII-MongooseFix/releases\"" }
 
-   local major = os.date("%d")
-   local minor = os.date("%m")
-   local build = os.date("%Y")
-   local revision = os.date("%H") .. os.date("%M")
-
-   if _OPTIONS["with-version"] then
-      local t = {}
-      for i in _OPTIONS["with-version"]:gmatch("([^.]+)") do
-         t[#t + 1], _ = i:gsub("%D+", "")
-      end
-      while #t < 4 do t[#t + 1] = 0 end
-      major    = math.min(tonumber(t[1]), 255)
-      minor    = math.min(tonumber(t[2]), 255)
-      build    = math.min(tonumber(t[3]), 65535)
-      revision = math.min(tonumber(t[4]), 65535)
-   end
-
-   -- Local builds show DEV; a CI build takes its number from --with-version.
-   local nRelease = 1
-   local szVersion = _OPTIONS["with-version"] and ("V" .. major) or ("V" .. nRelease .. " DEV")
+   local versionFile = assert(io.open("VERSION", "r"))
+   local version = versionFile:read("*l"):gsub("%s+$", "")
+   versionFile:close()
+   assert(not _OPTIONS["with-version"] or _OPTIONS["with-version"] == version, "VERSION mismatch")
+   local major, minor, build = version:match("^(%d+)%.(%d+)%.(%d+)$")
+   assert(major and tonumber(major) <= 65535 and tonumber(minor) <= 65535 and tonumber(build) <= 65535, "Invalid VERSION")
+   local revision = "0"
+   local szVersion = "v" .. version
 
    local githash = ""
    local f = io.popen("git rev-parse --short HEAD")
@@ -80,6 +73,13 @@ workspace "XIIIMongooseFix"
    -- The two redistributables are megabytes of hex; listing them only slows the IDE down.
    removefiles { "source/d3d8to9/*_data_*.h" }
    links { "d3d9" }
+   if _OPTIONS["with-frame-policy"] then
+      defines { "MONGOOSE_FRAME_POLICY" }
+      prebuildcommands {
+         'rustc --edition 2024 --target i686-pc-windows-msvc -C panic=abort -O --crate-type=lib --emit=obj "$(ProjectDir)../source/d3d8to9/frame_policy.rs" -o "$(IntDir)frame_policy.obj"'
+      }
+      linkoptions { '"$(IntDir)frame_policy.obj"' }
+   end
 
    includedirs { "external/hooking" }
    includedirs { "external/injector/include" }

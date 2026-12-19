@@ -1,6 +1,7 @@
 module;
 
 #include <common.hxx>
+#include <graphics/device_offset.h>
 
 export module internalres;
 
@@ -26,7 +27,6 @@ static constexpr auto nOffsetSizeY = 0x65C;
 // UViewport SizeX/SizeY: the render interface takes the bound target extent from these.
 static constexpr auto nOffsetViewportSizeX = 0x88;
 static constexpr auto nOffsetViewportSizeY = 0x8C;
-static constexpr auto nOffsetDevice = 0x66C;
 static constexpr auto nOffsetBoundTarget = 0x148C;
 static constexpr auto nOffsetBoundDepth = 0x1490;
 
@@ -343,7 +343,7 @@ export void ReleaseInternalRes()
 // Called by display once the original SetRes returned, before it reads SizeX/SizeY back.
 export void ApplyInternalRes(uint8_t* pRenderDevice, uint8_t* pViewport)
 {
-    auto pNewDevice = pRenderDevice ? *reinterpret_cast<void**>(pRenderDevice + nOffsetDevice) : nullptr;
+    auto pNewDevice = pRenderDevice ? *reinterpret_cast<void**>(pRenderDevice + renderDeviceDeviceOffset) : nullptr;
 
     // A recreate took the old surfaces with it, nothing left to release.
     if (pNewDevice != pDevice)
