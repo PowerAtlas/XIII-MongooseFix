@@ -614,6 +614,8 @@ static Setting aSettings[]
     { "Controller", "Layout", "Controller Layout", Kind::Choice, CHOICE(aLayout), 0, 0, 0, 0, 0, 0 },
     { "General", "SkipIntro", "Skip Intro", Kind::Toggle, nullptr, 0, 0, 1, 1, 0, 1, 1 },
     { "General", "AllowCheats", "Allow Cheats", Kind::Toggle, nullptr, 0, 0, 1, 1, 0, 0, 0 },
+    { "General", "TrophyPopups", "Trophy Pop-ups", Kind::Toggle, nullptr, 0, 0, 1, 1, 0, 1, 1 },
+    { "General", "TrophySound", "Trophy Sound", Kind::Toggle, nullptr, 0, 0, 1, 1, 0, 1, 1 },
 };
 
 #undef CHOICE

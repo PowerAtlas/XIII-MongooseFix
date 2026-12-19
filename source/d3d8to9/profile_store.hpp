@@ -9,13 +9,17 @@
 #include <windows.h>
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
 #include "campaign.hpp"
+#include "../journey/catalogue.hpp"
 
 namespace ProfileStore {
 namespace fs = std::filesystem;
@@ -30,11 +34,40 @@ enum Flag : std::uint8_t {
     Unrecorded = 4,  // taken over from MF1: collection state unknown (v2.4-KA-06)
 };
 
+// Best completed difficulty of a level, with and without cheats allowed
+// (v2.4-KA-23). -1 = never completed at that standard.
+struct Best {
+    std::int8_t any = -1, clean = -1;
+    bool operator==(const Best&) const = default;
+};
+
+// The one interrupted chapter replay of a profile (decision 0003).
+struct Replay {
+    int chapter = -1;        // -1: no replay save
+    int difficulty = 0;
+    bool clean = true;       // Allow Cheats stayed off since the level start
+    bool operator==(const Replay&) const = default;
+};
+
 struct Progress {
     std::array<std::uint8_t, Campaign::count> chapters{};
     unsigned finished = 0;           // regular campaign completions (v2.4-KA-20)
     int mark = -1;                   // MF1 high-water mark already taken over
+    std::uint64_t found = 0;         // Journey::picks found by this profile
+    std::uint8_t skills = 0;         // Journey::Skill bits owned by this profile
+    std::array<Best, Campaign::count> best{};
+    std::map<std::string, std::uint64_t> counters;  // action counters (v2.4-KA-41)
+    std::map<std::string, std::uint32_t> trophies;  // id -> yyyymmdd, 0 = taken over
+    std::set<std::string> flags;
+    bool plus = false;               // the running campaign is New Game+
+    Replay replay;
     std::vector<std::string> extra;  // unknown MF2 lines, kept on rewrite
+    bool hasPick(int i) const { return i >= 0 && i < Journey::pickCount && (found >> i & 1); }
+    bool hasSkill(int i) const { return i >= 0 && i < Journey::SkillCount && (skills >> i & 1); }
+    std::uint64_t count(const std::string& key) const {
+        auto it = counters.find(key);
+        return it == counters.end() ? 0 : it->second;
+    }
     bool has(int chapter, Flag f) const {
         return chapter >= 0 && chapter < Campaign::count && (chapters[chapter] & f);
     }
@@ -132,6 +165,72 @@ inline State ReadProgress(const fs::path& file, Progress& out)
                 return State::Corrupt;
             continue;
         }
+        if (key == "find") {
+            std::string actor;
+            if (!(words >> map >> actor) || (words >> rest)) return State::Corrupt;
+            const int i = Journey::PickIndex(Campaign::chapter(map), actor);
+            if (i < 0 || map == "plage00") p.extra.push_back(line);
+            else p.found |= 1ULL << i;
+            continue;
+        }
+        if (key == "skill") {
+            std::string cls;
+            if (!(words >> cls) || (words >> rest)) return State::Corrupt;
+            const int i = Journey::SkillFromClass(cls);
+            if (i < 0) p.extra.push_back(line);
+            else p.skills |= static_cast<std::uint8_t>(1u << i);
+            continue;
+        }
+        if (key == "rec") {
+            int any = -2, clean = -2;
+            if (!(words >> map >> any >> clean) || (words >> rest) || any < -1 || clean < -1 ||
+                any >= Journey::difficultyCount || clean >= Journey::difficultyCount || clean > any)
+                return State::Corrupt;
+            const int chapter = Campaign::chapter(map);
+            if (chapter < 0 || map == "plage00") { p.extra.push_back(line); continue; }
+            p.best[chapter] = {static_cast<std::int8_t>(any), static_cast<std::int8_t>(clean)};
+            continue;
+        }
+        if (key == "count" || key == "trophy") {
+            std::string id, value;
+            if (!(words >> id >> value) || (words >> rest) || id.size() > 64) return State::Corrupt;
+            if (key == "count") {
+                std::uint64_t n = 0;
+                if (value.empty() || value.size() > 20 || value.find_first_not_of("0123456789") != value.npos)
+                    return State::Corrupt;
+                n = std::stoull(value);
+                p.counters[id] = n;
+            } else {
+                std::uint32_t date = 0;
+                if (value != "legacy") {
+                    if (value.size() != 8 || value.find_first_not_of("0123456789") != value.npos) return State::Corrupt;
+                    date = static_cast<std::uint32_t>(std::stoul(value));
+                }
+                p.trophies[id] = date;
+            }
+            continue;
+        }
+        if (key == "flag") {
+            std::string id;
+            if (!(words >> id) || (words >> rest) || id.size() > 64) return State::Corrupt;
+            p.flags.insert(id);
+            continue;
+        }
+        if (key == "plus") {
+            int on = 0;
+            if (!(words >> on) || (words >> rest) || (on != 0 && on != 1)) return State::Corrupt;
+            p.plus = on;
+            continue;
+        }
+        if (key == "replay") {
+            int difficulty = -1, clean = -1;
+            if (!(words >> map >> difficulty >> clean) || (words >> rest) || difficulty < 0 ||
+                difficulty >= Journey::difficultyCount || (clean != 0 && clean != 1)) return State::Corrupt;
+            const int chapter = Campaign::chapter(map);
+            if (chapter < 0 || map == "plage00") { p.extra.push_back(line); continue; }
+            p.replay = {chapter, difficulty, clean == 1};
+            continue;
+        }
         if (key == "finished") {
             if (!(words >> p.finished) || (words >> rest) || p.finished > 65535) return State::Corrupt;
             continue;
@@ -163,6 +262,26 @@ inline std::string FormatProgress(const Progress& p)
     for (int i = 0; i < Campaign::count; ++i)
         if (p.chapters[i])
             text += std::string("map ") + Campaign::maps[i].name + " " + std::to_string(p.chapters[i]) + "\n";
+    for (int i = 0; i < Journey::pickCount; ++i)
+        if (p.hasPick(i))
+            text += std::string("find ") + Campaign::maps[Journey::picks[i].chapter].name + " " + Journey::picks[i].actor + "\n";
+    for (int i = 0; i < Journey::SkillCount; ++i)
+        if (p.hasSkill(i)) text += std::string("skill ") + Journey::skillClass[i] + "\n";
+    for (int i = 0; i < Campaign::count; ++i)
+        if (p.best[i].any >= 0)
+            text += std::string("rec ") + Campaign::maps[i].name + " " + std::to_string(p.best[i].any) + " " +
+                std::to_string(p.best[i].clean) + "\n";
+    for (auto& [id, n] : p.counters) if (n) text += "count " + id + " " + std::to_string(n) + "\n";
+    for (auto& [id, date] : p.trophies) {
+        char value[16];
+        if (date) std::snprintf(value, sizeof(value), "%08u", date);
+        text += "trophy " + id + " " + (date ? std::string(value) : std::string("legacy")) + "\n";
+    }
+    for (auto& id : p.flags) text += "flag " + id + "\n";
+    if (p.plus) text += "plus 1\n";
+    if (p.replay.chapter >= 0)
+        text += std::string("replay ") + Campaign::maps[p.replay.chapter].name + " " +
+            std::to_string(p.replay.difficulty) + " " + std::to_string(p.replay.clean) + "\n";
     if (p.mark >= 0) text += "mf1 " + std::to_string(p.mark) + "\n";
     if (p.finished) text += "finished " + std::to_string(p.finished) + "\n";
     for (auto& line : p.extra) text += line + "\n";

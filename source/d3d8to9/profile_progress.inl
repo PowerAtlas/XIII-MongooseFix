@@ -1,6 +1,8 @@
 // Companion files per native Save/*.pro, see profile_store.hpp.
 // Never write into a game save.
 #include "profile_store.hpp"
+#include <functional>
+CampaignStep CampaignFrame(const char* map, const char* profile, bool selecting, bool replay = false);
 namespace {
 namespace fs = std::filesystem;
 fs::path saveDir, activeSave;
@@ -77,27 +79,37 @@ void StartGallery(const fs::path& system)
     selectedBackground.store(progress.selected());
 }
 }
-void CampaignFrame(const char* map, const char* profile, bool selecting)
+CampaignStep CampaignFrame(const char* map, const char* profile, bool selecting, bool replay)
 {
-    if (galleryNames.empty()) return;
+    CampaignStep step;
+    if (galleryNames.empty()) return step;
     if (profile && *profile)
     {
         auto file=FindSave(profile);
         if (!file.empty()) UseSave(file);
     }
-    if (selecting) { inCampaign=false; sessionChapter=-1; return; }
+    if (selecting) { inCampaign=false; sessionChapter=-1; return step; }
     const int chapter=Campaign::chapter(map);
     if (chapter<0)
     {
         // Menus, multiplayer and other maps break the chain of chapters.
-        if (map && !_stricmp(map,"mapcredits") && !StoreChapter(sessionChapter,-1,true))
-            Log("Profile: cannot persist campaign completion");
+        if (map && !_stricmp(map,"mapcredits") && !replay)
+        {
+            step.left=sessionChapter;
+            step.credits=sessionChapter==Campaign::count-1;
+            if (!StoreChapter(sessionChapter,-1,true)) Log("Profile: cannot persist campaign completion");
+        }
         if (map && *map) sessionChapter=-1;
-        return;
+        return step;
     }
     liveChapter=chapter;
-    Log("Gallery: map=%s chapter=%d",map,chapter);
-    if (activeSave.empty()) return;
+    step.entered=chapter;
+    step.fresh=!_stricmp(map,"plage00");
+    Log("Gallery: map=%s chapter=%d replay=%d",map,chapter,replay);
+    // A replay leaves the campaign's story, gallery and continuation alone (decision 0001).
+    if (replay) { sessionChapter=-1; return step; }
+    if (sessionChapter>=0 && chapter==sessionChapter+1) step.left=sessionChapter;
+    if (activeSave.empty()) return step;
     auto next=progress;
     if (next.visit(chapter))
     {
@@ -110,6 +122,52 @@ void CampaignFrame(const char* map, const char* profile, bool selecting)
     if (!inCampaign)
         AtomicText(saveDir/L"Mongoose.last",activeSave.stem().string()+"\n");
     inCampaign=true;
+    return step;
+}
+const ProfileStore::Progress& JourneyRecord() { return companion.progress; }
+std::filesystem::path JourneySave() { return activeSave; }
+bool JourneyEdit(const std::function<void(ProfileStore::Progress&)>& change)
+{
+    if (activeSave.empty()) return false;
+    auto next=companion.progress;
+    change(next);
+    if (next==companion.progress) return true;
+    if (ProfileStore::WriteProgress(activeSave,companion,next)) return true;
+    Log("Profile: cannot persist v2.4 progress");
+    return false;
+}
+// Renames Save/<old>.pro and every companion file as one step (v2.4-KA-47).
+// Any failure moves the already renamed files back.
+bool JourneyRename(const std::string& from, const std::string& to, std::string& error)
+{
+    auto source=FindSave(from);
+    if (source.empty()) { error="Profile not found"; return false; }
+    if (to.empty() || to.size()>32 || to.find_first_of("\\/:*?\"<>|.")!=std::string::npos || to.front()==' ' || to.back()==' ')
+        { error="Invalid name"; return false; }
+    std::error_code ec;
+    auto target=saveDir/(to+".pro");
+    if (_stricmp(from.c_str(),to.c_str()) && fs::exists(target,ec)) { error="A profile with this name exists"; return false; }
+    const wchar_t* suffixes[]{L"",L".mongoose",L".mongoose2",L".replay",L".replay.mongoose"};
+    std::vector<std::pair<fs::path,fs::path>> moved;
+    for (auto suffix:suffixes)
+    {
+        auto a=source; a+=suffix;
+        auto b=target; b+=suffix;
+        if (!fs::exists(a,ec)) continue;
+        if (!MoveFileExW(a.c_str(),b.c_str(),MOVEFILE_WRITE_THROUGH))
+        {
+            for (auto it=moved.rbegin(); it!=moved.rend(); ++it) MoveFileExW(it->second.c_str(),it->first.c_str(),MOVEFILE_WRITE_THROUGH);
+            error="Could not rename the profile files";
+            return false;
+        }
+        moved.emplace_back(a,b);
+    }
+    std::string last;
+    std::getline(std::ifstream(saveDir/L"Mongoose.last"),last);
+    if (!_stricmp(last.c_str(),from.c_str())) AtomicText(saveDir/L"Mongoose.last",to+"\n");
+    if (activeSave==source) { activeSave.clear(); UseSave(target); }
+    Log("Profile: renamed %s to %s",from.c_str(),to.c_str());
+    return true;
 }
 bool GalleryUnlocked(int id) { return progress.unlocked(id); }
 int GallerySelected() { return progress.selected(); }
