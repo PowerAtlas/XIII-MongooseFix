@@ -115,7 +115,7 @@ The recommendation targets 60 FPS with a 25% margin, using a 12.5 ms frame-time 
 
 ## Content included in Complete
 
-The small ZIP provides the runtime alone. Complete adds 2,880 upscaled and 3,102 generated texture entries, 15 Bank-specific overlays, ten ammunition icons, 38 gallery entries and 33 dedicated campaign banners. Some settings only appear with compatible files.
+The small ZIP provides the runtime alone. Complete adds 2,880 upscaled and 3,099 generated texture entries, 15 Bank-specific overlays, ten ammunition icons, 38 gallery entries and 33 dedicated campaign banners. Some settings only appear with compatible files.
 
 | Replacement texture controls | Profile gallery |
 |---|---|

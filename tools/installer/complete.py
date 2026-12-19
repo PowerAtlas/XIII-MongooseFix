@@ -30,13 +30,13 @@ def finish(work, binary):
                 r'system/MFModelsG?\.u|system/plugins/Backgrounds/(?:index\.txt|(?:pause|dossier|dossier-hover)\.dds|'
                 r'[0-9]+/(?:[1-4]|pause|preview)\.dds))', key):
             raise ValueError(key)
-    expected = {'TexturesAI/HD/': 2880, 'TexturesGenerated/HD/': 3102,
+    expected = {'TexturesAI/HD/': 2880, 'TexturesGenerated/HD/': 3099,
                 'TexturesGenerated/HD/Banque01/': 15, 'TexturesGenerated/HD/Icons/': 10}
     for prefix, total in expected.items():
         if sum(k.startswith(prefix) and '/' not in k[len(prefix):] and k.endswith('.dds')
                for k in files) != total:
             raise ValueError(prefix)
-    if len(files) != 6238:
+    if len(files) != 6235:
         raise ValueError('Incomplete graphics set')
     with zipfile.ZipFile(binary) as archive:
         for key in ['system/plugins/XIIIMongooseFix.asi', 'system/dinput8.dll',
