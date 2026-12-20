@@ -18,6 +18,10 @@
 - SPADS evacuation stencil is crisp black again without pale outlines; the Winslow Bank graffiti no longer shows a grey plaster square, and the grime and dust decals in the prison, Amos and the base are repainted with neutral backgrounds so they blend into the walls.
 - SPADS: exact evacuation arrows; the swing-section sky band meets the sky dome again and keeps the original olive palette, the abyss is neutral dark grey instead of navy; plank walls, double door, cable duct, crate, control consoles, riveted base and hanging lamp repainted crisper; finer grass on the ground and grass patches.
 - SPADS: new pause banner for the sewer canyon (spads01); board-formed concrete instead of wooden planks on the gorge structure; raised rivet heads on the steel beams and pipes; exact hazard stripes on the ledges and an evenly spaced bridge grating.
+- SPADS: the chain beam is a clean riveted plate with redrawn chain links, and the alarm box keeps its original layout (face, stripes, lamp and ALARM label).
+- SPADS canal water shows calm comic ripple cells instead of a flat surface.
+- SPADS camp: drums, explosive drums, ammunition and army crates, office furniture, lockers, the shower-room notice, chairs and benches, tarpaulins, sandbags, the watchtower thatch and beams, doors, gate, corrugated walls and ceilings, lamps, wall boxes and the camp signs are repainted in comic style without pixel steps or brushed streaks, each in the original texture layout; puddles have clean shapes; the bamboo grows from top to bottom again with a dense leaf bush instead of palm tops.
+- Menu boxes have solid black outlines instead of grey shading lines.
 - Complete package: 61 updated graphics; three textures that are now drawn from a shared file are no longer shipped twice (3,099 generated textures).
 - Video Options resolution now also applies with MSAA on (Direct3D 9 multisamples the render target).
 
