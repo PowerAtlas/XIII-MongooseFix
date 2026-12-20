@@ -14,6 +14,7 @@
 - 62 generated sprites and icons no longer show a pale square behind them: the dust puff after an impact (redrawn), comic sound words, birds, butterflies, plants, barbed wire, rugs, the moon, HUD and button icons.
 - Repainted the Harrier jet and the SPADS patrol boat in a clean comic style without streaks.
 - SPADS: the sky haze is a plain tint again (no second cloud dome), new seamless cliff and rock textures without mirror patterns, and new sea and ripple textures.
+- SPADS: the pipes are painted evenly in comic style instead of brushed metal with coloured pixel noise (bolt rings kept in place), and the two cliff walls are repainted without mirror patterns.
 - Complete package: 61 updated graphics; three textures that are now drawn from a shared file are no longer shipped twice (3,099 generated textures).
 - Video Options resolution now also applies with MSAA on (Direct3D 9 multisamples the render target).
 
