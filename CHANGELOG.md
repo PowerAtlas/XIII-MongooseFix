@@ -16,6 +16,7 @@
 - SPADS: the sky haze is a plain tint again (no second cloud dome), new seamless cliff and rock textures without mirror patterns, and new sea and ripple textures.
 - SPADS: the pipes are painted evenly in comic style instead of brushed metal with coloured pixel noise (bolt rings kept in place), and the two cliff walls are repainted without mirror patterns.
 - SPADS evacuation stencil is crisp black again without pale outlines; the Winslow Bank graffiti no longer shows a grey plaster square, and the grime and dust decals in the prison, Amos and the base are repainted with neutral backgrounds so they blend into the walls.
+- SPADS: exact evacuation arrows; the swing-section sky band meets the sky dome again and keeps the original olive palette, the abyss is neutral dark grey instead of navy; plank walls, double door, cable duct, crate, control consoles, riveted base and hanging lamp repainted crisper; finer grass on the ground and grass patches.
 - Complete package: 61 updated graphics; three textures that are now drawn from a shared file are no longer shipped twice (3,099 generated textures).
 - Video Options resolution now also applies with MSAA on (Direct3D 9 multisamples the render target).
 
