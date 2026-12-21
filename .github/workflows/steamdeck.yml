@@ -1,0 +1,66 @@
+name: Steam Deck Fix
+
+on:
+  push:
+    tags: ['steam-deck-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Check the tag
+        run: |
+          $v = (Get-Content standalone/steamdeck/VERSION -Raw).Trim()
+          if ($env:GITHUB_REF_NAME -cne "steam-deck-v$v") { throw 'Tag differs from standalone/steamdeck/VERSION' }
+
+      - name: Build Win32
+        run: |
+          ./premake5.exe vs2026
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          msbuild -m build/XIIISteamDeckFix.vcxproj /property:Configuration=Release /property:Platform=Win32
+
+      - name: Fetch the ASI loader
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download Win32-latest -R ThirteenAG/Ultimate-ASI-Loader -p dinput8-Win32.zip
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Expand-Archive dinput8-Win32.zip loader
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: steamdeck-win32
+          path: |
+            standalone/steamdeck/system/plugins/XIIISteamDeckFix.asi
+            loader/dinput8.dll
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tests
+      - uses: actions/download-artifact@v4
+        with:
+          name: steamdeck-win32
+          path: built
+      - name: Package and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#steam-deck-v}
+          mkdir out
+          bash standalone/steamdeck/package.sh built/standalone/steamdeck/system/plugins/XIIISteamDeckFix.asi built/loader/dinput8.dll "$version" "$PWD/out"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --latest=false \
+            --title "XIII Steam Deck Fix v$version" --notes-file standalone/steamdeck/README.md out/*
