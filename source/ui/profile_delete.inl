@@ -17,10 +17,7 @@ static bool Hit(const Draw& d, float x, float y, float left, float top, float wi
 
 static bool Editing(void* root)
 {
-    auto page = MenuPage(root);
-    auto prop = FindProperty(page, "bEditProfile");
-    return prop && (Read<uint32_t>(page, Read<int32_t>(prop, nOffsetPropertyOffset))
-                    & Read<uint32_t>(prop, nOffsetBoolBitMask));
+    return BoolField(MenuPage(root), "bEditProfile");
 }
 
 static void Paint(const Draw& d, void* root, float x, float y)

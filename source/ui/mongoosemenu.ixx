@@ -17,25 +17,12 @@ import display;
 import texturepack;
 import logging;
 
+#include "menu_objects.inl"
+
 // An in game page for the ini, drawn with the engine's own text and box primitives.
 //
 // Laid out in the 640x480 units XIDInterf.u was authored in, times the canvas ratios, like a
 // script Paint, so hudscale's interface pass moves and scales it with the real pages.
-//
-// Offsets from XIII's own Core.dll; other UE2 builds lay these out four bytes further along:
-//   UObject::Class      +0x24  UObject::GetClass          mov eax,[ecx+0x24]
-//   UObject::Name       +0x20  UObject::GetFName          mov ecx,[ecx+0x20]
-//   UField::SuperField  +0x28  UStruct::IsChildOf         mov ecx,[ecx+0x28]
-//   UField::Next        +0x2C  UStruct::Link              local_1c = [local_1c+0x2c]
-//   UStruct::Children   +0x40  UStruct::Link              piVar6 = [this+0x40]
-//   UProperty::Offset   +0x34  UStruct::Link              PropertiesSize = ElementSize*ArrayDim + [p+0x34]
-// Offset is a dword here, not the word other builds pack it into.
-static constexpr auto nOffsetObjectClass = 0x24;
-static constexpr auto nOffsetFieldName = 0x20;
-static constexpr auto nOffsetFieldSuper = 0x28;
-static constexpr auto nOffsetFieldNext = 0x2C;
-static constexpr auto nOffsetStructChildren = 0x40;
-static constexpr auto nOffsetPropertyOffset = 0x34;
 
 // UCanvas, taken from UCanvas::execDrawText.
 static constexpr auto nOffsetFont = 0x28;
@@ -68,8 +55,6 @@ static constexpr auto nStyleAlpha = 5;
 // UCanvas::WrappedPrint skips the draw at STY_None and still fills in the metrics.
 static constexpr auto nStyleNone = 0;
 
-static constexpr auto nFindName = 0;
-
 struct FColour { uint8_t B, G, R, A; };
 
 static constexpr FColour White{ 255, 255, 255, 255 };
@@ -79,8 +64,6 @@ static constexpr FColour Gold{ 68, 187, 255, 255 };
 static constexpr FColour Navy{ 83, 54, 33, 255 };
 static constexpr FColour Grey{ 127, 127, 127, 255 };
 
-using FNameCtor_t = void(__thiscall*)(void*, const char*, int, bool);
-using GetName_t = const char*(__thiscall*)(void*);
 using WrappedPrint_t = void(__cdecl*)(void*, int, int*, int*, void*, int, const char*);
 using DrawTileStretched_t = void(__thiscall*)(void*, void*, float, float, float, float);
 
@@ -91,20 +74,12 @@ using DrawTile_t = void(__thiscall*)(void*, void*, float, float, float, float, f
 using StaticFindObject_t = void*(__cdecl*)(void*, void*, const char*, int);
 using PlayMenuSound_t = void(__thiscall*)(void*, void*, void*, void*, int32_t);
 
-static FNameCtor_t pFNameCtor = nullptr;
-static GetName_t pGetName = nullptr;
 static WrappedPrint_t pWrappedPrint = nullptr;
 static DrawTileStretched_t pDrawTileStretched = nullptr;
 static DrawTile_t pCanvasDrawTile = nullptr;
 static StaticFindObject_t pStaticFindObject = nullptr;
 
 static SafetyHookInline shKeyEvent{};
-
-template<class T>
-static T Read(void* pBase, size_t nOffset)
-{
-    return *reinterpret_cast<T*>(static_cast<uint8_t*>(pBase) + nOffset);
-}
 
 // Steam XIII, USkeletalMeshInstance::Render. Redirect only the drawing pass.
 // Keep actor state, animation instance, collision and save references intact.
@@ -299,44 +274,6 @@ static void* MenuFont(void* pCanvas)
     return pGuiFont ? pGuiFont : Read<void*>(pCanvas, nOffsetFont);
 }
 
-// UBoolProperty::BitMask, the same offset menuscale reads it at.
-static constexpr auto nOffsetBoolBitMask = 0x64;
-
-// Searched up the whole class chain: UObject::FindObjectField hashes one class's own fields, so
-// an inherited var never resolves through it.
-static void* FindProperty(void* pObject, const char* szName)
-{
-    if (!pObject || !pFNameCtor)
-        return nullptr;
-
-    int32_t nName = 0;
-    pFNameCtor(&nName, szName, nFindName, false);
-
-    if (!nName)
-        return nullptr;
-
-    for (auto pClass = Read<void*>(pObject, nOffsetObjectClass); pClass;
-        pClass = Read<void*>(pClass, nOffsetFieldSuper))
-    {
-        for (auto pField = Read<void*>(pClass, nOffsetStructChildren); pField;
-            pField = Read<void*>(pField, nOffsetFieldNext))
-        {
-            if (Read<int32_t>(pField, nOffsetFieldName) == nName)
-                return pField;
-        }
-    }
-
-    return nullptr;
-}
-
-static void* Field(void* pObject, const char* szName)
-{
-    auto pProperty = FindProperty(pObject, szName);
-
-    return pProperty ? static_cast<uint8_t*>(pObject) + Read<int32_t>(pProperty, nOffsetPropertyOffset)
-        : nullptr;
-}
-
 // For the other modules that read script state by name (hudscale: the sixth sense positions).
 export void* MongooseFindField(void* pObject, const char* szName)
 {
@@ -357,31 +294,6 @@ static void SetBool(void* pObject, const char* szName, bool bOn)
         *pStorage |= nMask;
     else
         *pStorage &= ~nMask;
-}
-
-export const char* MongooseObjectClassName(void* pObject)
-{
-    if (!pObject || !pGetName)
-        return "";
-
-    auto pClass = Read<void*>(pObject, nOffsetObjectClass);
-    return pClass ? pGetName(pClass) : "";
-}
-
-// By the whole chain, not the leaf: the interface object the game builds is a subclass.
-static bool IsA(void* pObject, const char* szName)
-{
-    if (!pObject || !pGetName)
-        return false;
-
-    for (auto pClass = Read<void*>(pObject, nOffsetObjectClass); pClass;
-        pClass = Read<void*>(pClass, nOffsetFieldSuper))
-    {
-        if (std::strcmp(pGetName(pClass), szName) == 0)
-            return true;
-    }
-
-    return false;
 }
 
 // The interface is an Interaction on the viewport, so no sweep of the object table.
@@ -405,15 +317,6 @@ static void* RootWindow(void* pCanvas)
 
 // The Options grid is not in array order, so the topmost control is found by WinTop, not index.
 enum class Focus { None, Top, Middle, Bottom };
-
-static void* FocusedControl(void* pRoot)
-{
-    auto pPageField = Field(pRoot, "ActivePage");
-    auto pPage = pPageField ? *reinterpret_cast<void**>(pPageField) : nullptr;
-    auto pField = pPage ? Field(pPage, "FocusedControl") : nullptr;
-
-    return pField ? *reinterpret_cast<void**>(pField) : nullptr;
-}
 
 static Focus FocusPosition(void* pRoot)
 {
@@ -1764,12 +1667,6 @@ static Draw MakeDraw(void* pCanvas, void* pRoot)
 using DossierCard = StoryProgress::Card;
 static DossierCard dossier = DossierCard::Closed;
 
-static void* MenuPage(void* root)
-{
-    auto field = Field(root, "ActivePage");
-    return field ? Read<void*>(field, 0) : nullptr;
-}
-
 #include "profile_delete.inl"
 
 static int StoryMap(void* page)
@@ -2340,8 +2237,7 @@ static void Init()
     if (!hCore || !hEngine)
         return;
 
-    pFNameCtor = reinterpret_cast<FNameCtor_t>(GetProcAddress(hCore, "??0FName@@QAE@PBDW4EFindName@@_N@Z"));
-    pGetName = reinterpret_cast<GetName_t>(GetProcAddress(hCore, "?GetName@UObject@@QBEPBDXZ"));
+    const bool objects = InitMenuObjects(hCore);
     pWrappedPrint = reinterpret_cast<WrappedPrint_t>(GetProcAddress(hEngine, "?WrappedPrint@UCanvas@@AAAXW4ERenderStyle@@AAH1PAVUFont@@HPBD@Z"));
     pDrawTileStretched = reinterpret_cast<DrawTileStretched_t>(GetProcAddress(hEngine, "?DrawTileStretched@UCanvas@@UAEXPAVUMaterial@@MMMM@Z"));
     pCanvasDrawTile = reinterpret_cast<DrawTile_t>(GetProcAddress(hEngine, "?DrawTile@UCanvas@@UAEXPAVUMaterial@@MMMMMMMMMVFPlane@@1@Z"));
@@ -2349,7 +2245,7 @@ static void Init()
 
     auto pKeyEvent = GetProcAddress(hEngine, "?MasterProcessKeyEvent@UInteractionMaster@@QAEHW4EInputKey@@W4EInputAction@@MPAVUViewport@@@Z");
 
-    if (!pFNameCtor || !pGetName || !pWrappedPrint || !pDrawTileStretched || !pKeyEvent)
+    if (!objects || !pWrappedPrint || !pDrawTileStretched || !pKeyEvent)
     {
         pDrawTileStretched = nullptr;
         return;

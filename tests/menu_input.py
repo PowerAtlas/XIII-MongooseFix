@@ -34,6 +34,9 @@ int main() {
     assert(MenuKey(nKeyJoy1+8)==38 && MenuKey(nKeyJoy1+9)==40);
     assert(MenuKey(nKeyJoy1+10)==37 && MenuKey(nKeyJoy1+11)==39);
     assert(MenuKey(nKeyJoy1+12)==27 && MenuKey(nKeyJoy1+2)==0);
+    assert(DeckMenuKey(0x20)==13 && DeckMenuKey('E')==8 && DeckMenuKey('W')==38);
+    assert(DeckMenuKey('S')==40 && DeckMenuKey('A')==37 && DeckMenuKey('D')==39);
+    assert(!DeckMenuKey('R') && !DeckMenuKey(0x0D) && !DeckMenuKey(0x1B));
     for (const Draw& d : {Draw{nullptr,1,1,nullptr,nullptr,0,0},
                           Draw{nullptr,4.5f,4.5f,nullptr,nullptr,480,0}}) {
         Setting row{};

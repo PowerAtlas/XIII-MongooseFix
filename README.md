@@ -42,6 +42,8 @@ chmod +x ./XIIIMongooseFix-Installer-Linux
 
 Use the native Linux installer with Proton. Add `WINEDLLOVERRIDES="dinput8=n,b" %command%` to Steam launch options. Keep the extracted folder for removal. With XIII closed, repeat the install command with **undo** in place of **install**. The installer reverses the character patch and removes verified files. It backs up changed plugin settings. Do not interrupt installation or removal.
 
+**Steam Deck controls** — Steam's default layout works in menus and play. The Gamepad template adds analog movement. For the unmodified game there is a small [stand-alone fix](standalone/steamdeck/README.md).
+
 **First launch** — Complete starts with DirectX 9, AI Generated, High, Soft Ink, a 2048 detail limit and MSAA off. Switch between Classic, AI Upscaling and AI Generated in **Mongoose Fix Settings**. Press **B** in profile selection for artwork.
 
 
