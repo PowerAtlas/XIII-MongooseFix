@@ -337,3 +337,4 @@ ASALocalRun/
 .mfractor/
 
 data/system/plugins/*.asi
+standalone/steamdeck/system/plugins/*.asi

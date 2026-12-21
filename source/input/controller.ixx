@@ -303,6 +303,20 @@ static std::unique_ptr<raw_mem> patchHideCursor;
 
 static InputOwner owner;
 static unsigned heldMouse = 0;
+
+// UGUIController::MenuStack.Num.
+static constexpr auto nMenuStackNumOffset = 0x40;
+
+static bool HasMenu(void* pGui)
+{
+    return *reinterpret_cast<int*>(static_cast<uint8_t*>(pGui) + nMenuStackNumOffset) != 0;
+}
+
+// Game thread. The interface stops ticking when its last page closes, so there is no tick that
+// sees the empty stack: a menu counts as open while ticks keep coming.
+static uint64_t nMenuTick = 0;
+static bool MenuOpen() { return GetTickCount64() - nMenuTick < 250; }
+
 static HCURSOR savedCursor = nullptr;
 
 // The native cursor may be restored by WM_SETCURSOR even when the game
@@ -342,13 +356,16 @@ static void SetPadInput(bool pad)
 static int __fastcall CauseInputEvent(void* pThis, void*, int nKey, int nAction, float fDelta)
 {
     const bool mouseButton = nKey == 1 || nKey == 2 || nKey == 4;
+    // Steam Input sends gyro, trackpad and grip buttons as mouse and keyboard beside the live pad.
+    // Handing over in play dropped a held stick or trigger until it was let go; both act together.
+    const bool together = bPadInput && !MenuOpen() && owner.held();
     if (nAction == nInputActionPress)
     {
         if (mouseButton) heldMouse |= nKey;
-        if (nKey < nKeyJoy1 || nKey == 0xEC || nKey == 0xED) SetPadInput(false);
+        if (!together && (nKey < nKeyJoy1 || nKey == 0xEC || nKey == 0xED)) SetPadInput(false);
     }
     else if (mouseButton && nAction == nInputActionRelease) heldMouse &= ~nKey;
-    else if (nAction == nInputActionAxis && (nKey == 0xE4 || nKey == 0xE5) && bPadInput)
+    else if (nAction == nInputActionAxis && (nKey == 0xE4 || nKey == 0xE5) && bPadInput && !together)
     {
         if (!owner.movement(nKey == 0xE4, fDelta, GetTickCount64())) return 1;
         SetPadInput(false);
@@ -561,6 +578,18 @@ static void FeedPad(void* pViewport)
 // keyboard equivalent first, pass the real pad key through if nothing consumes it.
 static SafetyHookInline shNativeKeyEvent{};
 
+static bool OnSteamDeck()
+{
+    static const bool deck = []
+    {
+        char value[4]{};
+        const bool on = GetEnvironmentVariableA("SteamDeck", value, sizeof(value)) == 1 && value[0] == '1';
+        if (on) LogInfo("Controller: Steam Deck, menus accept the keyboard layout");
+        return on;
+    }();
+    return deck;
+}
+
 static uint8_t MenuKey(uint8_t nKey)
 {
     switch (nKey)
@@ -576,9 +605,35 @@ static uint8_t MenuKey(uint8_t nKey)
     }
 }
 
+// Without controller support in the store entry, Steam gives the Deck its "Keyboard (WASD) and
+// Mouse" layout: A sends space, B sends E, the left stick WASD, and nothing sends enter. Menus
+// take those keys as the pad's. In a name field only A counts, and saves; a control being bound
+// takes everything as it is.
+static uint8_t DeckMenuKey(uint8_t nKey)
+{
+    switch (nKey)
+    {
+    case 0x20: return 0x0D;   // A, enter
+    case 'E':  return 0x08;   // B, backspace
+    case 'W':  return 0x26;
+    case 'S':  return 0x28;
+    case 'A':  return 0x25;
+    case 'D':  return 0x27;
+    default:   return 0;
+    }
+}
+
 static int __fastcall NativeKeyEvent(void* pThis, void*, uint8_t* pKey, uint8_t* pState, float fDelta)
 {
-    if (auto nKey = MenuKey(*pKey))
+    auto nKey = MenuKey(*pKey);
+    if (!nKey && HasMenu(pThis) && OnSteamDeck())
+    {
+        const auto input = MongooseMenuInput(pThis);
+        if (input == MenuInput::Keys || (input == MenuInput::Text && *pKey == 0x20))
+            nKey = DeckMenuKey(*pKey);
+    }
+
+    if (nKey)
     {
         if (MongooseMenuPadKey(nKey, *pState))
             return 1;
@@ -594,8 +649,7 @@ static int __fastcall NativeKeyEvent(void* pThis, void*, uint8_t* pKey, uint8_t*
 // nothing while no menu is up, so gameplay never sees them.
 static SafetyHookInline shNativeTick{};
 
-// UGUIController::MenuStack.Num, and MouseX, followed by MouseY, LastMouseX, LastMouseY.
-static constexpr auto nMenuStackNumOffset = 0x40;
+// UGUIController::MouseX, followed by MouseY, LastMouseX, LastMouseY.
 static constexpr auto nMouseXOffset = 0x90;
 
 static constexpr auto fNavThreshold = 0.5f;
@@ -610,8 +664,9 @@ static void __fastcall NativeTick(void* pThis, void*, float fDeltaTime)
 {
     shNativeTick.fastcall<void>(pThis, nullptr, fDeltaTime);
 
-    if (!shNativeKeyEvent || !bPadInput
-        || !*reinterpret_cast<int*>(static_cast<uint8_t*>(pThis) + nMenuStackNumOffset))
+    const bool menu = HasMenu(pThis);
+    nMenuTick = menu ? GetTickCount64() : 0;
+    if (!shNativeKeyEvent || !bPadInput || !menu)
     {
         nNavKey = 0;
         fNavTimer = 0;

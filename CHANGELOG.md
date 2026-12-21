@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Steam Deck: menus work with Steam's default "Keyboard (WASD) and Mouse" layout. A confirms, B goes back, the left stick moves. The first profile can be created without a keyboard.
+- Gyro, trackpad and mouse aim together with the sticks. A held stick or trigger no longer drops out until it is released.
+- New stand-alone Steam Deck fix for the unmodified game, see standalone/steamdeck.
+
 ## v2.3.2 — Complete Edition
 
 - Added a multipart graphics download alongside the standalone plugin ZIP. Both use the same CI-built plugin and loader.
