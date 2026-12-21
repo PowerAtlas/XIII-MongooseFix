@@ -149,3 +149,13 @@ workspace "XIIIMongooseFix"
 
 project "XIIIMongooseFix"
    setpaths("C:/Program Files (x86)/Steam/steamapps/common/XIII - Classic/", "system/XIII.exe", "system/plugins/")
+
+-- Controller, mouse and menu input for the unmodified game, without the rest of the fix. The two
+-- modules in standalone/steamdeck stand in for the ones of the same name under source.
+project "XIIISteamDeckFix"
+   targetdir ("standalone/steamdeck/system/plugins")
+   removefiles { "source/**", "data/**" }
+   files { "standalone/steamdeck/*.ixx", "standalone/steamdeck/dllmain.cpp", "standalone/steamdeck/system/plugins/*.ini" }
+   files { "source/common.hxx", "source/core/common.ixx", "source/core/logging.ixx", "source/core/settings.ixx" }
+   files { "source/display/fov.ixx", "source/input/controller.ixx", "source/input/rawmouse.ixx" }
+   files { "source/resources/Versioninfo.rc" }

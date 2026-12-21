@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Steam Deck: menus work with Steam's default "Keyboard (WASD) and Mouse" layout. A confirms, B goes back, the left stick moves. The first profile can be created without a keyboard.
+- Gyro, trackpad and mouse aim together with the sticks. A held stick or trigger no longer drops out until it is released.
+- New stand-alone Steam Deck fix for the unmodified game, see standalone/steamdeck.
 - Redrew Jones for the default profile background and the difficulty menu. The floor shadow now joins both boots across the original texture tiles.
 - Kept the mouse pointer above profile arrows, delete controls and restart notices.
 - Video Options: the Resolution list offers render resolutions from 360p to 2160p in the screen's aspect. A pick applies at once and is kept for the next start.
