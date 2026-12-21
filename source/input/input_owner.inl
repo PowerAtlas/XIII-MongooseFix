@@ -30,6 +30,9 @@ struct InputOwner
         return true;
     }
 
+    // A stick or button is in the player's hand right now.
+    bool held() const { return left || right || buttons; }
+
     void mouse()
     {
         suppressed = buttons;
