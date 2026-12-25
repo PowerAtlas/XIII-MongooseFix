@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.3.17 · VierH
+## 2.3.17 · Complete Edition
 
 - Complete installs the approved generated and upscaled overlays, including the final Bateau phone, alarm map, kitchen, armor and control panels.
 - Each of the three SSH1 consoles uses its own live view. Recovery keeps the last usable frame. Non-interactive monitors have animated barriers or dedicated stills. Diagnostic captures are disabled.
@@ -59,7 +59,7 @@
 
 ## v2.3.0 — Preview baseline
 
-This line combines the work previously tested as separate RC2 and RC3 candidates. Changes below are cumulative relative to the original Mongoose Fix V1 release. The public ZIP ships the Win32 plugin, loader, settings and documentation. Content packs are separate.
+Changes below are cumulative relative to the original Mongoose Fix V1 release. The public ZIP ships the Win32 plugin, loader, settings and documentation. Content packs are separate.
 
 ### Display and controls
 

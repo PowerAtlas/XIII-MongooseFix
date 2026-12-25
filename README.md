@@ -1,12 +1,12 @@
 # XIII · Mongoose Fix for the original PC game
 
-## VierH · Complete Edition v2.3.17
+## Complete Edition v2.3.17
 
 [**Downloads for Windows and Linux**](https://github.com/PowerAtlas/XIII-MongooseFix/releases) · [Installation](#install-complete) · [Plugin only](#install-update-or-remove)
 
 For the original 2003 **XIII – Classic** on Steam. Complete includes a Win32 plugin, both texture libraries, 76 enhanced models, campaign artwork, ammunition icons and native installers for Windows and Linux. It requires your own unmodified Steam installation. Original game archives, saves, replacement movies and SDL3 are excluded.
 
-Choose **Complete** to play the VierH build. The source download and plugin-only ZIP do not contain the artwork, camera frames or level patches. The three SSH1 consoles now use their own camera views. The other screens show animated barriers. The update also covers the armory, kitchen, control room, lift, Bateau costumes and wall phone. The release plugin does not save camera test images.
+Choose **Complete** for the full graphics and campaign update. The source download and plugin-only ZIP do not contain the artwork, camera frames or level patches. The three SSH1 consoles now use their own camera views. The other screens show animated barriers. The update also covers the armory, kitchen, control room, lift, Bateau costumes and wall phone. The release plugin does not save camera test images.
 
 ![Classic and generated Plain Rock laundry and electrical textures, original at left within each pair](docs/screenshots/texture-comparison.png)
 
@@ -152,7 +152,7 @@ The small ZIP provides the runtime alone. Complete adds 2,880 upscaled and 3,102
 
 The original comparison above illustrates HUD and comic-panel scaling. Additional fixes address sixth-sense markers, blurry effect buffers, silent movies, cutscene camera turns above 162 FPS, narrow passages at high frame rates, DX9 fog shader errors on Proton and unnecessary GPU readbacks.
 
-VierH is the final content snapshot of this development round. Full campaign and native Windows gameplay acceptance remain open. See the [complete change list](CHANGELOG.md) before upgrading. The update prompt checks stable releases in the background. Check the Releases page manually for previews.
+v2.3.17 is the first stable release of this fork. A full campaign playthrough and native Windows gameplay testing remain open. See the [complete change list](CHANGELOG.md) before upgrading. The update prompt checks stable releases in the background. Check the Releases page manually for previews.
 
 ## Build and contribute
 
