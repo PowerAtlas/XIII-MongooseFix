@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 2.3.17 · VierH
+
+- Complete installs the approved generated and upscaled overlays, including the final Bateau phone, alarm map, kitchen, armor and control panels.
+- Each of the three SSH1 consoles uses its own live view. Recovery keeps the last usable frame. Non-interactive monitors have animated barriers or dedicated stills. Diagnostic captures are disabled.
+- Both installers verify and reverse eight changes to the Steam data, including two maps and four mesh packages. The release defaults to Ultra and a 60% HUD.
+
 
 - Steam Deck: menus work with Steam's default "Keyboard (WASD) and Mouse" layout. A confirms, B goes back, the left stick moves. The first profile can be created without a keyboard.
 - Gyro, trackpad and mouse aim together with the sticks. A held stick or trigger no longer drops out until it is released.

@@ -944,8 +944,11 @@ static void Tile(const Draw& d, void* pMaterial, float fX, float fY, float fW, f
     *pStyle = static_cast<uint8_t>(nStyle);
     SetColour(d.pCanvas, colour);
 
-    pDrawTileStretched(d.pCanvas, pMaterial, fX * d.fRatioX, fY * d.fRatioY,
-        fW * d.fRatioX, fH * d.fRatioY);
+    // Snap shared edges together, including the inner and outer box tiles.
+    const float left = std::round(fX * d.fRatioX);
+    const float top = std::round(fY * d.fRatioY);
+    pDrawTileStretched(d.pCanvas, pMaterial, left, top,
+        std::round((fX + fW) * d.fRatioX) - left, std::round((fY + fH) * d.fRatioY) - top);
 
     *pStyle = nOldStyle;
     SetColour(d.pCanvas, oldColour);
@@ -1704,20 +1707,39 @@ export void MongooseStoryProgress(void* canvas)
     }
 }
 
-static bool OnXVII(const Draw& d, float x, float y)
-{
-    // Native DocXButton[16], second column in the last row.
-    return Inside(Authored(d, 255, 344, 63, 82), x, y);
-}
-
 static bool OnBoard(const char* page)
 {
     return !std::strcmp(page, "XIIIMenuConspiracy");
 }
 
-static bool OnXIII(const Draw& d, float x, float y)
+static DossierCard BoardHit(const Draw& d, float x, float y)
 {
-    return Inside(Authored(d, 332, 242, 64, 82), x, y);
+    if (d.fRatioX <= 0 || d.fRatioY <= 0) return DossierCard::Closed;
+    return StoryProgress::hit((x-d.fPillarX)/d.fRatioX, y/d.fRatioY);
+}
+
+// Paint uses tBackGround. tHighlight already contains the identities of
+// locked slots. Never consult it for access, even on keyboard activation.
+static DossierCard Revealed(void* page, DossierCard card)
+{
+    const int i = StoryProgress::index(card);
+    if (!page || i < 0 || i >= StoryProgress::count || !pGetName) return DossierCard::Closed;
+    auto images = Field(page, "tBackGround");
+    auto image = images ? Read<void*>(images, i*sizeof(void*)) : nullptr;
+    auto name = image ? pGetName(image) : nullptr;
+    if (name && i == 0 && !_stricmp(name, StoryProgress::veiled.portrait))
+        return DossierCard::VeiledI;
+    return name && !_stricmp(name, StoryProgress::files[i].portrait) ? StoryProgress::at(i) : DossierCard::Closed;
+}
+
+static DossierCard FocusCard(void* page, void* root)
+{
+    auto buttons = page ? Field(page, "DocXButton") : nullptr;
+    auto focus = buttons ? FocusedControl(root) : nullptr;
+    if (focus)
+        for (int i=0; i<StoryProgress::count; ++i)
+            if (focus == Read<void*>(buttons, i*sizeof(void*))) return StoryProgress::at(i);
+    return DossierCard::Closed;
 }
 
 static bool OnClose(const Draw& d, float x, float y)
@@ -1831,29 +1853,23 @@ export void MongooseMenuDraw(void* pCanvas)
     {
         auto page = MenuPage(pRoot);
         const int map = StoryMap(page);
-        if (dossier == DossierCard::XVII && !StoryProgress::kimKnown(map)) dossier = DossierCard::Closed;
+        dossier = Revealed(page, dossier);
         if (dossier != DossierCard::Closed)
         {
             Box(d, 22, 185, 292, 174, Black);
             Box(d, 19, 182, 290, 172, Navy);
             Box(d, 22, 185, 284, 166, Ivory);
             Box(d, 22, 185, 284, 27, Gold);
-            const bool kim = dossier == DossierCard::XVII;
-            const bool original = !kim && !StoryProgress::replacementKnown(map);
-            Text(d, 164, 190, kim ? "DOSSIER   /   XVII" : "DOSSIER   /   XIII", Black, true);
-            if (kim)
+            const bool original = dossier == DossierCard::XIII && !StoryProgress::replacementKnown(map);
+            const auto& file = dossier == DossierCard::VeiledI ? StoryProgress::veiled :
+                StoryProgress::files[StoryProgress::index(dossier)];
+            Text(d, 164, 190, file.title, Black, true);
+            if (!original)
             {
-                Text(d, 34, 222, "Kim Rowland", Navy);
-                Text(d, 34, 246, "Steve Rowland's widow.", Black);
-                Text(d, 34, 267, "Her number in the", Black);
-                Text(d, 34, 288, "conspiracy is XVII.", Black);
-            }
-            else if (!original)
-            {
-                Text(d, 34, 222, "Steve Rowland", Navy);
-                Text(d, 34, 246, "The original XIII is dead.", Black);
-                Text(d, 34, 267, "Another man has taken", Black);
-                Text(d, 34, 288, "his place as XIII.", Black);
+                Text(d, 34, 222, file.name, Navy);
+                Text(d, 34, 246, file.first, Black);
+                Text(d, 34, 267, file.second, Black);
+                Text(d, 34, 288, file.third, Black);
             }
             else
             {
@@ -1872,10 +1888,12 @@ export void MongooseMenuDraw(void* pCanvas)
                      bPadInput ? -1.0f : fMouseX/fScreenW, fMouseY/fScreenH});
             DrawCursor(d, fMouseX, fMouseY);
         }
-        else if (OnXIII(d, fMouseX, fMouseY))
-            Text(d, 94, 210, "Dossier [X]", Navy, true);
-        else if (StoryProgress::kimKnown(map) && OnXVII(d, fMouseX, fMouseY))
-            Text(d, 94, 210, "Dossier [K]", Navy, true);
+        else
+        {
+            const auto hover = Revealed(page, BoardHit(d, fMouseX, fMouseY));
+            if (hover != DossierCard::Closed)
+                Text(d, 94, 210, StoryProgress::files[StoryProgress::index(hover)].hint, Navy, true);
+        }
         return;
     }
 
@@ -1891,7 +1909,7 @@ export void MongooseMenuDraw(void* pCanvas)
         {
             const bool hot = Inside(Authored(d, 242, 445, 156, 26), fMouseX, fMouseY);
             Box(d, 242, 445, 156, 26, hot ? Grey : White);
-            Text(d, 320, 450, "Background [B]", Black, true);
+            Text(d, 320, 448, "Background [B]", Black, true);
         }
         Text(d, bar.fX / d.fRatioX, (bar.fY + bar.fH * 0.25f) / d.fRatioY, szWatermark, Grey);
         // Replay the native pointer above every custom profile control.
@@ -1998,16 +2016,15 @@ static bool HandleKey(void* pCanvas, int nKey, int nAction, float fDelta)
         if (dossier != DossierCard::Closed)
         {
             if (nAction == nPress && (nKey == 0x1B || nKey == 0x08 || nKey == 0x58 || nKey == 0x4B ||
+                nKey == 'M' || nKey == 'J' ||
                 nKey == 0x0D || (nKey == 1 && OnClose(lastDraw, x, y))))
                 dossier = DossierCard::Closed;
             return true;
         }
         auto page = MenuPage(pRoot);
-        auto buttons = nKey == 13 ? Field(page, "DocXButton") : nullptr;
-        auto focus = buttons ? FocusedControl(pRoot) : nullptr;
-        const auto choice = StoryProgress::select(StoryMap(page), nKey,
-            nKey == 1 ? OnXIII(lastDraw, x, y) : focus && focus == Read<void*>(buttons, 12*sizeof(void*)),
-            nKey == 1 ? OnXVII(lastDraw, x, y) : focus && focus == Read<void*>(buttons, 16*sizeof(void*)));
+        const auto requested = nKey == 1 ? BoardHit(lastDraw, x, y) :
+            nKey == 13 ? FocusCard(page, pRoot) : StoryProgress::shortcut(nKey);
+        const auto choice = Revealed(page, requested);
         if (choice != DossierCard::Closed)
         {
             if (nAction == nPress) dossier = choice;

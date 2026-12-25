@@ -1,10 +1,12 @@
 # XIII · Mongoose Fix for the original PC game
 
-## Recommended download · Complete Edition
+## VierH · Complete Edition v2.3.17
 
-[**Get v2.3.2 Complete for Windows or Linux**](https://github.com/PowerAtlas/XIII-MongooseFix/releases/tag/v2.3.2) · [Installation](#install-complete) · [Plugin only](#install-update-or-remove)
+[**Downloads for Windows and Linux**](https://github.com/PowerAtlas/XIII-MongooseFix/releases) · [Installation](#install-complete) · [Plugin only](#install-update-or-remove)
 
-For the original 2003 **XIII – Classic** on Steam. Complete includes the same Win32 plugin as the small ZIP plus both texture libraries, 76 enhanced models, campaign artwork, ammunition icons and native installers for Windows and Linux. It requires your own unmodified Steam installation. Original game archives, saves, replacement movies and SDL3 are excluded.
+For the original 2003 **XIII – Classic** on Steam. Complete includes a Win32 plugin, both texture libraries, 76 enhanced models, campaign artwork, ammunition icons and native installers for Windows and Linux. It requires your own unmodified Steam installation. Original game archives, saves, replacement movies and SDL3 are excluded.
+
+Choose **Complete** to play the VierH build. The source download and plugin-only ZIP do not contain the artwork, camera frames or level patches. The three SSH1 consoles now use their own camera views. The other screens show animated barriers. The update also covers the armory, kitchen, control room, lift, Bateau costumes and wall phone. The release plugin does not save camera test images.
 
 ![Classic and generated Plain Rock laundry and electrical textures, original at left within each pair](docs/screenshots/texture-comparison.png)
 
@@ -17,9 +19,11 @@ For the original 2003 **XIII – Classic** on Steam. Complete includes the same 
 ### Install Complete
 
 1. Close XIII and back up your installation and saves. Start from a clean Steam copy. If you have the small plugin ZIP installed, remove its three files first and restore any originals. Use the matching uninstaller for earlier content packs. The installer refuses conflicting mods.
-2. Download **every numbered part** of `XIII-MongooseFix-Complete-v2.3.2.7z` into one directory. Keep the filenames unchanged. Verify the downloads against SHA256SUMS. Open **.001** with 7-Zip and extract once outside the game directory. Allow roughly 30 GB free in addition to the downloads for extraction and installation.
-3. Open a terminal in the extracted **Complete** directory, beside `rc3.json`, `changes.bin` and `data`. Both installers are included. The separate installer downloads are identical copies and still require the extracted data.
+2. Download **every numbered part** of `XIII-MongooseFix-Complete-v2.3.17.7z` into one directory. Keep the filenames unchanged. Verify the downloads against SHA256SUMS. Open **.001** with 7-Zip and extract once outside the game directory. Allow at least 35 GB free in addition to the downloads for extraction and installation.
+3. Open a terminal in the extracted **Complete** directory, beside `rc3.json`, eight numbered `patch-*.bin` files and `data`. Both installers are included. Leave these files together.
 4. Replace the example path below with the folder containing Maps and system. Run the commands in order and stop if a check fails.
+
+**Verify downloads** in the directory containing the parts and SHA256SUMS. On Linux run `sha256sum -c SHA256SUMS`. On Windows run `Get-FileHash .\*.7z.* -Algorithm SHA256` and compare every hash and part name. Stop on any mismatch.
 
 **Windows PowerShell (x64)**
 
@@ -40,11 +44,13 @@ chmod +x ./XIIIMongooseFix-Installer-Linux
 ./XIIIMongooseFix-Installer-Linux "$game" check
 ```
 
-Use the native Linux installer with Proton. Add `WINEDLLOVERRIDES="dinput8=n,b" %command%` to Steam launch options. Keep the extracted folder for removal. With XIII closed, repeat the install command with **undo** in place of **install**. The installer reverses the character patch and removes verified files. It backs up changed plugin settings. Do not interrupt installation or removal.
+Use the native Linux installer with Proton. Add `WINEDLLOVERRIDES="dinput8=n,b" %command%` to Steam launch options. Keep the extracted folder for removal. With XIII closed, repeat the install command with **undo** in place of **install**. The installer restores eight original files and removes the verified overlays. It leaves saves and existing game settings alone. If a file differs, restore the matching backup before retrying. Steam verification can replace patched game files and does not remove extra files. Use the matching installer to uninstall before verifying via Steam. It backs up changed plugin settings. Do not interrupt installation or removal.
+
+After a successful check, start XIII from Steam. Confirm **v2.3.17** in Mongoose Fix Settings. If the menu is missing on Proton, check the launch override. If an install fails, keep the error text and any recovery folder the installer reports. Never mix installers and parts from different versions.
 
 **Steam Deck controls** — Steam's default layout works in menus and play. The Gamepad template adds analog movement. For the unmodified game there is a small [stand-alone fix](standalone/steamdeck/README.md).
 
-**First launch** — Complete starts with DirectX 9, AI Generated, High, Soft Ink, a 2048 detail limit and MSAA off. Switch between Classic, AI Upscaling and AI Generated in **Mongoose Fix Settings**. Press **B** in profile selection for artwork.
+**First launch** — Complete starts with DirectX 9, AI Generated, Ultra, Soft Ink, 4096 detail and 4× MSAA. The gameplay HUD is set to 60% and the frame cap to 240. On lower-memory GPUs or Steam Deck choose High or Balanced. Cheats are disabled. The original game movies play unless you have your own compatible VideoAI pack. Switch between Classic, AI Upscaling and AI Generated in **Mongoose Fix Settings**. Press **B** in profile selection for artwork.
 
 
 ![XIII Mongoose Fix](https://github.com/user-attachments/assets/7ac9050d-7654-48ea-9f21-1a66f37d4412)
@@ -117,7 +123,7 @@ The recommendation targets 60 FPS with a 25% margin, using a 12.5 ms frame-time 
 
 ## Content included in Complete
 
-The small ZIP provides the runtime alone. Complete adds 2,880 upscaled and 3,099 generated texture entries, 15 Bank-specific overlays, ten ammunition icons, 38 gallery entries and 33 dedicated campaign banners. Some settings only appear with compatible files.
+The small ZIP provides the runtime alone. Complete adds 2,880 upscaled and 3,102 generated texture entries, 15 Bank-specific overlays, ten ammunition icons, 38 gallery entries and 33 dedicated campaign banners. Some settings only appear with compatible files.
 
 | Replacement texture controls | Profile gallery |
 |---|---|
@@ -146,7 +152,7 @@ The small ZIP provides the runtime alone. Complete adds 2,880 upscaled and 3,099
 
 The original comparison above illustrates HUD and comic-panel scaling. Additional fixes address sixth-sense markers, blurry effect buffers, silent movies, cutscene camera turns above 162 FPS, narrow passages at high frame rates, DX9 fog shader errors on Proton and unnecessary GPU readbacks.
 
-This is a pre-release. Earlier testing covered Brighton Beach through the start of the bank on Steam. Full campaign and native Windows gameplay acceptance remain open. See the [complete change list](CHANGELOG.md) before upgrading. The update prompt checks stable releases in the background. Check the Releases page manually for previews.
+VierH is the final content snapshot of this development round. Full campaign and native Windows gameplay acceptance remain open. See the [complete change list](CHANGELOG.md) before upgrading. The update prompt checks stable releases in the background. Check the Releases page manually for previews.
 
 ## Build and contribute
 

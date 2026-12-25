@@ -666,9 +666,11 @@ static IDirect3DTexture9 *Lookup(Cache &cache, IDirect3DDevice9 *device, uint64_
 	});
 }
 
+bool BindSshPortal(IDirect3DDevice9*,DWORD,uint64_t);
 HRESULT BindReplacement(IDirect3DDevice9 *device, DWORD stage, uint64_t key, IDirect3DTexture9 *original)
 {
 	std::lock_guard lock(mHD);
+    if(BindSshPortal(device,stage,key))return D3D_OK;
 	if (device != cacheDevice)
 	{
 		hd.Clear();

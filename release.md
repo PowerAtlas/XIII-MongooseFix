@@ -1,14 +1,9 @@
-## Complete Edition · XIII – Classic (2003)
+## VierH · Complete Edition v2.3.17
 
-**Recommended download** — Get every numbered **XIII-MongooseFix-Complete-v2.3.2.7z** part below. Place them together, open **.001** with 7-Zip and extract outside the game folder. Both installers are included. The two standalone installer files require the same data.
+For the Steam edition of XIII – Classic (2003) on Windows x64 or Linux x86-64 with Proton.
 
-[**Installation and removal instructions**](https://github.com/PowerAtlas/XIII-MongooseFix/blob/v2.3.2/README.md#install-complete) · [Screenshots and comparisons](https://github.com/PowerAtlas/XIII-MongooseFix/blob/v2.3.2/README.md) · [Changelog](https://github.com/PowerAtlas/XIII-MongooseFix/blob/v2.3.2/CHANGELOG.md)
+1. Back up your game and saves, remove earlier mods and close XIII.
+2. Download SHA256SUMS and **all** numbered parts of **XIII-MongooseFix-Complete-v2.3.17.7z** into one folder. Check the hashes and extract the first part with 7-Zip outside the game.
+3. Follow the [installation guide](https://github.com/PowerAtlas/XIII-MongooseFix/blob/v2.3.17/README.md#install-complete). Both native installers are inside Complete. Keep the extracted folder for removal.
 
-- Both texture modes, 2,880 upscaled and 3,099 generated textures, 15 Bank overrides and ten ammunition icons.
-- 76 enhanced models, campaign artwork, gallery previews, dedicated pause banners and the XIII dossier.
-- Plain Rock improvements including wall markings, cell bars, laundry, guard details, metal surfaces, electrical cabinets and tools.
-- Native Windows x64 and Linux x86-64 installers with verification and rollback. Use a clean, licensed Steam installation. Keep your backups and the extracted package.
-
-**Plugin only** — The small ZIP is an alternative for players who want the loader, settings and Win32 plugin without graphics libraries. Choose one installation method. Verify downloads against SHA256SUMS.
-
-This is a pre-release. Full campaign and native Windows gameplay testing remain open. No original game archives, saves, replacement movies or SDL3 are included.
+VierH adds three live SSH1 feeds, animated barriers, revised level geometry and the approved texture set. Choose High instead of Ultra for lower GPU memory use. Both the plugin-only ZIP and GitHub source archives omit the Complete content. Original game archives, saves and optional replacement videos are excluded.
