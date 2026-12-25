@@ -60,6 +60,8 @@ std::filesystem::path JourneySave();
 bool JourneyEdit(const std::function<void(ProfileStore::Progress&)>& change);
 bool JourneyRename(const std::string& from, const std::string& to, std::string& error);
 bool GalleryUnlocked(int id);
+int CurrentStoryChapter();
+bool ArchiveProfile(const std::string& name);
 int GallerySelected();
 bool GalleryFollow();
 bool GalleryChoose(bool follow, int fixed);

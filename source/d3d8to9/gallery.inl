@@ -250,6 +250,7 @@ void PresentGallery(IDirect3DDevice9 *dev)
                 wchar_t file[32];
                 swprintf_s(file, L"%016llX.dds", static_cast<unsigned long long>(profileParts[i]));
                 auto path = id ? galleryRoot + std::to_wstring(id) + L"/preview.dds" : galleryOriginal + file;
+                if (!id) previews[key] = LoadDDS(dev,galleryRoot + L"../../../TexturesGenerated/HD/" + file,0,1024,[](size_t){return true;});
                 if (id == DossierNormal || id == DossierHover)
                     path = galleryRoot + (id == DossierHover ? L"dossier-hover.dds" : L"dossier.dds");
                 if (tiles)
@@ -262,7 +263,7 @@ void PresentGallery(IDirect3DDevice9 *dev)
                     if (!previews[key])
                         previews[key] = LoadDDS(dev,Location(id),0,banner ? 2048 : 1024,[](size_t){return true;});
                 }
-                else
+                else if (!previews[key])
                     previews[key] = LoadDDS(dev,path);
             }
             if (!previews[key]) continue;

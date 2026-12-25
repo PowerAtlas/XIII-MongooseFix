@@ -75,7 +75,8 @@ public:
         // change the watcher woke for, which is why a menu toggle sometimes needed doing twice.
         std::error_code ec;
         for (auto nTry = 0; std::filesystem::exists(iniReader.GetIniPath(), ec)
-            && iniReader.ReadInteger("Display", "DisplayMode", -1) == -1; ++nTry)
+            && iniReader.ReadInteger("Display", "DisplayMode", -1) == -1
+            && iniReader.ReadInteger("Controller", "Layout", -1) == -1; ++nTry)
         {
             if (nTry == 20)
                 return;

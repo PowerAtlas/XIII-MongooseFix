@@ -19,6 +19,28 @@ static std::string NativeProfile()
     return path.substr(path.find_last_of("/\\")+1);
 }
 
+static std::string SelectedProfile(void* root)
+{
+    auto page=Field(root,"ActivePage");
+    auto obj=page ? Read<void*>(page,0) : nullptr;
+    // XIIIComboControl.Items is a TArray<FString> in display order.
+    // CurrentProfile is committed only on confirmation.
+    auto comboField=Field(obj,"ProfileCombo");
+    auto combo=comboField ? Read<void*>(comboField,0) : nullptr;
+    if (!IsA(combo,"XIIIComboControl")) return {};
+    auto items=Field(combo,"Items");
+    auto index=Field(combo,"Index");
+    if (!items || !index) return {};
+    struct StringItem { const char* text; int size, capacity; };
+    auto list=Read<StringItem*>(items,0);
+    const int count=Read<int>(items,4), pos=Read<int>(index,0);
+    if (!list || count>1024 || count>Read<int>(items,8) || pos<0 || pos>=count) return {};
+    const auto& item=list[pos];
+    if (!item.text || item.size<2 || item.size>129 || item.size>item.capacity ||
+        item.text[item.size-1]) return {};
+    return std::string(item.text,item.size-1);
+}
+
 static void TrackCampaign(void* canvas, void* root, bool selecting)
 {
     using FullName = const char*(__thiscall*)(void*,char*);
@@ -34,24 +56,8 @@ static void TrackCampaign(void* canvas, void* root, bool selecting)
     wasSelecting=selecting;
     if (selecting)
     {
-        auto page=Field(root,"ActivePage");
-        auto obj=page ? Read<void*>(page,0) : nullptr;
-        // XIIIComboControl.Items is a TArray<FString> in display order.
-        // CurrentProfile is committed only on confirmation.
-        auto comboField=Field(obj,"ProfileCombo");
-        auto combo=comboField ? Read<void*>(comboField,0) : nullptr;
-        if (!IsA(combo,"XIIIComboControl")) return;
-        auto items=Field(combo,"Items");
-        auto index=Field(combo,"Index");
-        if (!items || !index) return;
-        struct StringItem { const char* text; int size, capacity; };
-        auto list=Read<StringItem*>(items,0);
-        const int count=Read<int>(items,4), pos=Read<int>(index,0);
-        if (!list || count>1024 || count>Read<int>(items,8) || pos<0 || pos>=count) return;
-        const auto& item=list[pos];
-        if (!item.text || item.size<2 || item.size>129 || item.size>item.capacity ||
-            item.text[item.size-1]) return;
-        std::string name(item.text,item.size-1);
+        auto name = SelectedProfile(root);
+        if (name.empty()) return;
         static std::string prev;
         if (changed || prev!=name) { CampaignFrame("",name.c_str(),true,false); JProfileChanged(); }
         prev=name;

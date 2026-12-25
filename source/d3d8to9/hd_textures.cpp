@@ -367,10 +367,22 @@ void SelectCast(const char* map)
                      !std::strcmp(map, "plage01") ? Cast::Beach : Cast::Default);
 }
 
+// Stock textures that share one generated picture: the key on the left draws the file of the key
+// on the right, so the picture ships once. Video Options shows the Difficulty Jones; its shadow
+// tile is cut differently (256x256 against 256x128) and ships as its own file.
+static constexpr struct { uint64_t key, source; } generatedAliases[] = {
+    {0x9E3B1C4F7F91B7C1ull, 0xF77888BA8C96F42Dull}, // videojones01A -> difficultyjones01A
+    {0x4839C82CED98B23Eull, 0xDD54227D6831C644ull}, // videojones02A -> difficultyjones02A
+    {0x2E4A0CF5A8E5B444ull, 0x1AA1E2BC4E469F45ull}, // XIIIVignettes.Johansson -> storyline4image4
+};
+
 size_t IndexGenerated(const std::wstring &folder)
 {
 	std::lock_guard lock(mHD);
 	IndexFiles(folder, true);
+	for (const auto &alias : generatedAliases)
+		if (const auto it = generated.files.find(alias.source); it != generated.files.end())
+			generated.files.insert_or_assign(alias.key, it->second);
 	const auto count = generated.files.size();
     for (unsigned i = 0; i < std::size(castKeys); ++i)
     {
@@ -654,9 +666,11 @@ static IDirect3DTexture9 *Lookup(Cache &cache, IDirect3DDevice9 *device, uint64_
 	});
 }
 
+bool BindSshPortal(IDirect3DDevice9*,DWORD,uint64_t);
 HRESULT BindReplacement(IDirect3DDevice9 *device, DWORD stage, uint64_t key, IDirect3DTexture9 *original)
 {
 	std::lock_guard lock(mHD);
+    if(BindSshPortal(device,stage,key))return D3D_OK;
 	if (device != cacheDevice)
 	{
 		hd.Clear();
@@ -686,7 +700,7 @@ HRESULT BindReplacement(IDirect3DDevice9 *device, DWORD stage, uint64_t key, IDi
                     image = Lookup(generated, device, castBase + i);
                     break;
                 }
-        if (!image && part < 0 && artwork)
+        if (!image && artwork && (part < 0 || selectedBackground.load() == 0))
 			image = Lookup(generated, device, key);
 		if (!image && (mode == TextureMode::Upscale || mode == TextureMode::LegacyCombined))
 			image = Lookup(hd, device, key);

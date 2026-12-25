@@ -131,6 +131,11 @@ static void ReleaseCom(void*& pObject)
 static std::atomic<int> nInternalResX = 0;
 static std::atomic<int> nInternalResY = 0;
 static std::atomic<int> nScalingFilter = 1;
+
+// Set by the game's Resolution list (display.ixx). Wins over the ini, which is read once at start:
+// -1 renders at the output size, 0 leaves the ini value in charge.
+static std::atomic<int> nOverrideX = 0;
+static std::atomic<int> nOverrideY = 0;
 static std::atomic<int> nMSAASamples = 0;
 
 static void* pDevice = nullptr;
@@ -290,6 +295,28 @@ static void DrawQuad(void* pDev)
 
 export bool IsInternalResActive() { return bActive; }
 
+// Takes effect on the next SetRes, which the caller asks for.
+export void SetInternalResOverride(int nX, int nY)
+{
+    nOverrideX = nX;
+    nOverrideY = nY;
+}
+
+// The render size asked for, 0 for none: the output size is used then.
+static void WantedSize(int& nX, int& nY)
+{
+    if (nOverrideX.load() != 0)
+    {
+        nX = (std::max)(nOverrideX.load(), 0);
+        nY = (std::max)(nOverrideY.load(), 0);
+        return;
+    }
+    nX = nInternalResX.load();
+    nY = nInternalResY.load();
+}
+
+export void InternalResWanted(int& nX, int& nY) { WantedSize(nX, nY); }
+
 // Called by display inside its UD3DRenderDevice::Lock hook, before the original runs. Lock builds
 // the viewport rect from whichever UViewport it is handed, not from the render device, and asserts
 // if that rect is larger than the bound target. SetRes hands over one viewport, XIII opens four,
@@ -363,8 +390,8 @@ export void ApplyInternalRes(uint8_t* pRenderDevice, uint8_t* pViewport)
     if (!pRenderDevice || !pDevice)
         return;
 
-    const auto nWantX = nInternalResX.load();
-    const auto nWantY = nInternalResY.load();
+    int nWantX = 0, nWantY = 0;
+    WantedSize(nWantX, nWantY);
 
     // D3D8 cannot resolve a multisampled surface, so there MSAA stays on the back buffer. Under
     // D3D9 it belongs to the target rendered here.

@@ -5,6 +5,7 @@
 CampaignStep CampaignFrame(const char* map, const char* profile, bool selecting, bool replay = false);
 namespace {
 namespace fs = std::filesystem;
+constexpr const wchar_t* profileSuffixes[]{L".mongoose", L".mongoose2", L".replay", L".replay.mongoose", L""};
 fs::path saveDir, activeSave;
 ProfileStore::Profile companion;
 Campaign::Record progress;
@@ -147,9 +148,8 @@ bool JourneyRename(const std::string& from, const std::string& to, std::string& 
     std::error_code ec;
     auto target=saveDir/(to+".pro");
     if (_stricmp(from.c_str(),to.c_str()) && fs::exists(target,ec)) { error="A profile with this name exists"; return false; }
-    const wchar_t* suffixes[]{L"",L".mongoose",L".mongoose2",L".replay",L".replay.mongoose"};
     std::vector<std::pair<fs::path,fs::path>> moved;
-    for (auto suffix:suffixes)
+    for (auto suffix:profileSuffixes)
     {
         auto a=source; a+=suffix;
         auto b=target; b+=suffix;
@@ -170,6 +170,7 @@ bool JourneyRename(const std::string& from, const std::string& to, std::string& 
     return true;
 }
 bool GalleryUnlocked(int id) { return progress.unlocked(id); }
+int CurrentStoryChapter() { return activeSave.empty() ? -1 : progress.current; }
 int GallerySelected() { return progress.selected(); }
 bool GalleryFollow() { return progress.follow; }
 bool GalleryChoose(bool follow,int fixed)
@@ -180,5 +181,42 @@ bool GalleryChoose(bool follow,int fixed)
     if (!StoreProgress(next)) return false;
     progress=next;
     selectedBackground.store(next.selected());
+    return true;
+}
+
+// Move the save and its companions out of the game's *.pro scan. A fresh directory per
+// operation prevents a later profile with the same name replacing a backup.
+bool ArchiveProfile(const std::string& name)
+{
+    if (saveDir.empty() || name.empty() || name.find_first_of("<>|:*?\"/\\") != name.npos)
+        return false;
+    const auto file = FindSave(name);
+    if (file.empty() || file != activeSave || inCampaign) return false;
+    auto folder = saveDir / L"ProfileBackups";
+    std::error_code ec;
+    fs::create_directory(folder, ec);
+    if (ec || fs::is_symlink(folder, ec) || ec) return false;
+    folder /= std::to_wstring(GetTickCount64()) + L"-" + std::to_wstring(GetCurrentProcessId());
+    if (!fs::create_directory(folder, ec)) return false;
+    // Move the native save last. Restore earlier moves if any companion is locked.
+    std::vector<std::pair<fs::path, fs::path>> moved;
+    for (auto suffix : profileSuffixes)
+    {
+        auto source = file;
+        source += suffix;
+        const auto target = folder / source.filename();
+        if (*suffix && !fs::exists(source, ec) && !ec) continue;
+        if (ec || !fs::is_regular_file(source, ec) || !MoveFileW(source.c_str(), target.c_str()))
+        {
+            for (auto it = moved.rbegin(); it != moved.rend(); ++it)
+                if (!MoveFileW(it->second.c_str(), it->first.c_str()))
+                    Log("Profile: file remains in ProfileBackups");
+            fs::remove(folder, ec);
+            return false;
+        }
+        moved.emplace_back(source, target);
+    }
+    UseSave({});
+    Log("Profile: archived selected profile, files=%d", static_cast<int>(moved.size()));
     return true;
 }
