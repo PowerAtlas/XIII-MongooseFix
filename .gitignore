@@ -373,7 +373,7 @@ Thumbs.db
 
 # Local game data, installers, staging and diagnostics
 /Complete/
-/VierH-Final/
+/*-Final/
 /dist/
 /out/
 /target/
@@ -381,7 +381,7 @@ Thumbs.db
 **/TexturesAI/
 **/VideoAI/
 **/Save/
-**/SSH1-Vier*/
+**/SSH1-V*/
 *.asi
 *.dds
 *.utx
