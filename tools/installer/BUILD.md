@@ -77,7 +77,7 @@ Retain the matching installer for undo. Changes to the plugin INI are backed
 up during removal. Keep a separate backup before testing and never interrupt
 installation. Rollback handles normal I/O errors, not a power failure.
 
-## Complete v2.3.17 · VierH
+## Complete v2.3.17
 
 Use this procedure for the current release. The RC3 and Strand procedures above describe historical packages only. Keep the private work directory outside the clone. The public source can build the runtime and installers. It does not contain game files, artwork or the private staging tree.
 
