@@ -144,7 +144,7 @@ struct PortalFrame {
   }
   cpu->UnlockRect();
   range=hi-lo;
-  // Reject the repeated VierC sample, solid clears and dark horizontal bands.
+  // Reject the repeated camera sample, solid clears and dark horizontal bands.
   // Darkness alone is not a rejection criterion.
   if(h==712187525u){++stats[72+slot];return false;}
   if(lowerBand>=5 || (hi<32 && range<=5)){++stats[88+slot];return false;}

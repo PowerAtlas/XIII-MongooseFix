@@ -1,4 +1,4 @@
-"""Stage VierH from verified private inputs. Never walk the player's game for packaging."""
+"""Stage Complete from verified private inputs. Never walk the player's game for packaging."""
 import argparse
 import hashlib
 import json
