@@ -33,6 +33,7 @@ fn allowed(name: &str) -> bool {
         INI | LOADER
             | PLUGIN
             | "TexturesAI/HD/overlay.txt"
+            | "system/plugins/SSH1-Barriers.bgra"
             | "system/MFModels.u"
             | "system/MFModelsG.u"
             | "system/plugins/Backgrounds/dossier.dds"
@@ -182,7 +183,35 @@ fn run(package: &Path, game: &Path, mode: &str) -> Result<()> {
     let root: serde_json::Value = serde_json::from_slice(&raw)?;
     let base: Hashes = serde_json::from_value(root["base"].clone())?;
     let files: Hashes = serde_json::from_value(root["files"].clone())?;
-    let after = root["after"].as_str().context("No actor digest")?;
+    // Legacy packages have a single character delta. Complete also patches
+    // maps, meshes and a texture package without shipping stock archives.
+    let mut patches = root["patches"].as_object().cloned().unwrap_or_default();
+    if patches.is_empty() {
+        patches.insert(
+            ACTOR.into(),
+            serde_json::json!({
+                "after": root["after"], "digest": root["delta"], "file": "changes.bin"
+            }),
+        );
+    }
+    ensure!(
+        patches.contains_key(ACTOR)
+            && patches.keys().all(|n| {
+                base.contains_key(n)
+                    && matches!(
+                        n.as_str(),
+                        ACTOR
+                            | "Maps/SSH101a.unr"
+                            | "Maps/USA01.unr"
+                            | "StaticMeshes/SSH1_Pack.usx"
+                            | "StaticMeshes/StatiCamp.usx"
+                            | "StaticMeshes/StaticAdmin.usx"
+                            | "StaticMeshes/StaticExplosifs.usx"
+                            | "TexturesPC/XIIICamp.utx"
+                    )
+            }),
+        "Unsupported patch target"
+    );
     ensure!(
         [
             "system/XIII.exe",
@@ -214,10 +243,14 @@ fn run(package: &Path, game: &Path, mode: &str) -> Result<()> {
     for (name, h) in &base {
         ensure!(safe(name), "Invalid base path");
         // Allow recovery if an unrelated level has been deleted since installation.
-        if !undo || name == ACTOR {
+        if !undo || patches.contains_key(name) {
             verify(
                 &checked(game, name)?,
-                if name == ACTOR && installed { after } else { h },
+                if installed && patches.contains_key(name) {
+                    patches[name]["after"].as_str().context("Missing digest")?
+                } else {
+                    h
+                },
             )?;
         }
     }
@@ -232,35 +265,61 @@ fn run(package: &Path, game: &Path, mode: &str) -> Result<()> {
     } else {
         None
     };
-    let actor = checked(game, ACTOR)?;
-    let mut data = fs::read(&actor)?;
-    let patch = checked(package, "changes.bin")?;
-    verify(
-        &patch,
-        root["delta"].as_str().context("Missing delta digest")?,
-    )?;
-    apply_delta(&mut data, &fs::read(patch)?)?;
-    let target = if installed { &base[ACTOR] } else { after };
-    ensure!(
-        format!("{:x}", Sha256::digest(&data)) == target,
-        "Wrong model patch"
-    );
+    let mut replacements = Vec::new();
+    for (name, spec) in &patches {
+        let path = checked(game, name)?;
+        let after = spec["after"].as_str().context("Missing target digest")?;
+        let file = spec["file"].as_str().context("Missing patch file")?;
+        ensure!(safe(file), "Invalid patch path");
+        let patch = checked(package, file)?;
+        verify(
+            &patch,
+            spec["digest"].as_str().context("Missing delta digest")?,
+        )?;
+        let mut data = fs::read(&path)?;
+        let length = spec[if installed {
+            "before_size"
+        } else {
+            "after_size"
+        }]
+        .as_u64()
+        .unwrap_or(data.len() as u64);
+        ensure!(length <= 128 * 1024 * 1024, "Bad output length");
+        data.resize(data.len().max(length as usize), 0);
+        apply_delta(&mut data, &fs::read(patch)?)?;
+        data.truncate(length as usize);
+        let target = if installed { &base[name] } else { after };
+        ensure!(
+            format!("{:x}", Sha256::digest(&data)) == target,
+            "Wrong patch for {name}"
+        );
+        if install || undo {
+            replacements.push((
+                name,
+                path,
+                data,
+                target,
+                if undo { after } else { &base[name] },
+            ));
+        }
+    }
     if install || undo {
         stopped(game)?;
     }
-    if install {
+    if install || mode == "inspect" {
         for n in [
             "TexturesAI",
             "TexturesGenerated",
             "system/plugins/Backgrounds",
             LOADER,
+            "system/plugins/XIIISteamDeckFix.asi",
         ] {
             ensure!(!checked(game, n)?.try_exists()?, "Existing mod: {n}");
         }
     }
     for (name, h) in &files {
         let dest = checked(game, name)?;
-        if install {
+        if !installed {
             ensure!(!dest.try_exists()?, "Existing file: {name}");
         }
         if installed {
@@ -277,14 +336,18 @@ fn run(package: &Path, game: &Path, mode: &str) -> Result<()> {
         return Ok(());
     }
     let scratch = tempdir_in(game)?;
-    let mut model = NamedTempFile::new_in(actor.parent().unwrap())?;
-    model.write_all(&data)?;
-    model
-        .as_file()
-        .set_permissions(actor.metadata()?.permissions())?;
-    model.as_file().sync_all()?;
-    verify(model.path(), target)?;
     let mut steps = Vec::new();
+    for (name, path, data, target, _) in &replacements {
+        let tmp = scratch.path().join("patched").join(name);
+        let original = scratch.path().join("original").join(name);
+        fs::create_dir_all(tmp.parent().unwrap())?;
+        fs::create_dir_all(original.parent().unwrap())?;
+        fs::write(&tmp, data)?;
+        fs::set_permissions(&tmp, path.metadata()?.permissions())?;
+        verify(&tmp, target)?;
+        steps.push((path.clone(), original));
+        steps.push((tmp, path.clone()));
+    }
     let mut dirs = BTreeSet::new();
     let mut modified_ini = false;
     for (name, h) in &files {
@@ -327,7 +390,9 @@ fn run(package: &Path, game: &Path, mode: &str) -> Result<()> {
         }
     }
     stopped(game)?;
-    verify(&actor, if undo { after } else { &base[ACTOR] })?;
+    for (_, path, _, _, expected) in &replacements {
+        verify(path, expected)?;
+    }
     if modified_ini {
         let mut backup = tempfile::Builder::new()
             .prefix("Mongoose-")
@@ -349,7 +414,9 @@ fn run(package: &Path, game: &Path, mode: &str) -> Result<()> {
             fs::rename(from, to).with_context(|| from.display().to_string())?;
             completed += 1;
         }
-        model.persist(&actor)?;
+        for (_, path, _, target, _) in &replacements {
+            verify(path, target)?;
+        }
         Ok(())
     })();
     if result.is_err() {

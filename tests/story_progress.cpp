@@ -20,17 +20,20 @@ int main()
     assert(lastStep(4, 17) == 5);
     assert(lastStep(4, 18) == -1);
 
-    // Returning to a previous save must close off later disclosures again.
-    for (int map = 33; map >= -1; --map) {
-        const auto kim = map >= 12 ? Card::XVII : Card::Closed;
-        assert(replacementKnown(map) == (map >= 12));
-        assert(select(map, 'K', false, false) == kim);
-        assert(select(map, 'X', false, false) == Card::XIII);
-        for (int key = 1; key <= 13; key += 12) {
-            assert(select(map, key, true, false) == Card::XIII);
-            assert(select(map, key, false, true) == kim);
-            assert(select(map, key, false, false) == Card::Closed);
-        }
-        assert(select(map, 27, false, true) == Card::Closed);
+    assert(!replacementKnown(11) && replacementKnown(12));
+    assert(shortcut('M') == Card::XI && shortcut('J') == Card::XX);
+    assert(shortcut('K') == Card::XVII && shortcut('X') == Card::XIII);
+    assert(shortcut(27) == Card::Closed);
+    assert(at(-1) == Card::Closed && at(count) == Card::Closed);
+    assert(index(Card::VeiledI) == 0);
+    for (int i=0; i<count; ++i) {
+        const int x=178+77*(i%5), y=44+100*(i/5);
+        assert(index(at(i)) == i);
+        assert(hit(x+31,y+32) == at(i));
+        assert(hit(x+31,y+75) == at(i));
+        assert(hit(x+64,y+30) == Card::Closed);
+        assert(hit(x+30,y+83) == Card::Closed);
+        const auto& file=files[i];
+        assert(*file.name && *file.title && *file.first && *file.second && *file.third);
     }
 }

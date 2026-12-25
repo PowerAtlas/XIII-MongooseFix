@@ -7,12 +7,15 @@
 #include "d3d8to9.hpp"
 #include "hd_textures.hpp"
 #include <regex>
+#include <memory>
+#include <new>
 #include <algorithm>
 #include <cmath>
 #include "beach_material.hpp"
 #include "shore_pass.inl"
 #include "marble_pass.inl"
 #include <assert.h>
+#include "ssh_camera.inl"
 
 struct VertexShaderInfo
 {
@@ -219,6 +222,7 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::Reset(D3DPRESENT_PARAMETERS8 *pPresen
 	D3DPRESENT_PARAMETERS PresentParams;
 	ConvertPresentParameters(*pPresentationParameters, PresentParams);
 
+ portal.clear();
 	ReleaseTextureCaches(ProxyInterface);
 	const HRESULT hr = ProxyInterface->Reset(&PresentParams);
 
@@ -239,6 +243,7 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::Present(const RECT *pSourceRect, cons
 {
 	UNREFERENCED_PARAMETER(pDirtyRegion);
 
+ portal.present();
 	ProbeScene(ProxyInterface);
 	const auto result = ProxyInterface->Present(pSourceRect, pDestRect, hDestWindowOverride, nullptr);
 	RecordPresent(ProxyInterface, result);
@@ -590,7 +595,10 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::SetRenderTarget(IDirect3DSurface8 *pR
 	if (pRenderTarget != nullptr)
 	{
 		auto pRenderTargetImpl = static_cast<Direct3DSurface8 *>(pRenderTarget);
-		hr = ProxyInterface->SetRenderTarget(0, pRenderTargetImpl->GetProxyInterface());
+		if(portal.redirect(ProxyInterface,pRenderTargetImpl->GetProxyInterface(),
+            pNewZStencil?static_cast<Direct3DSurface8*>(pNewZStencil)->GetProxyInterface():nullptr))
+            return portal.failed?D3DERR_INVALIDCALL:D3D_OK;
+        hr = ProxyInterface->SetRenderTarget(0, pRenderTargetImpl->GetProxyInterface());
 		if (FAILED(hr))
 			return hr;
 	}
@@ -627,7 +635,12 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::GetRenderTarget(IDirect3DSurface8 **p
 	if (FAILED(hr))
 		return hr;
 
-	*ppRenderTarget = ProxyAddressLookupTable->FindAddress<Direct3DSurface8>(SurfaceInterface);
+	if(portal.inside && portal.device==ProxyInterface && SurfaceInterface==portal.scratch){
+        SurfaceInterface->Release();
+        SurfaceInterface=portal.old;
+        SurfaceInterface->AddRef();
+    }
+    *ppRenderTarget = ProxyAddressLookupTable->FindAddress<Direct3DSurface8>(SurfaceInterface);
 
 	return D3D_OK;
 }
@@ -642,7 +655,12 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::GetDepthStencilSurface(IDirect3DSurfa
 	if (FAILED(hr))
 		return hr;
 
-	*ppZStencilSurface = ProxyAddressLookupTable->FindAddress<Direct3DSurface8>(SurfaceInterface);
+	if(portal.inside && portal.device==ProxyInterface && SurfaceInterface==portal.depth){
+        SurfaceInterface->Release();
+        SurfaceInterface=portal.oldDepth;
+        SurfaceInterface->AddRef();
+    }
+    *ppZStencilSurface = ProxyAddressLookupTable->FindAddress<Direct3DSurface8>(SurfaceInterface);
 
 	return D3D_OK;
 }
@@ -658,10 +676,12 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::EndScene()
 }
 HRESULT STDMETHODCALLTYPE Direct3DDevice8::Clear(DWORD Count, const D3DRECT *pRects, DWORD Flags, D3DCOLOR Color, float Z, DWORD Stencil)
 {
+	if(Flags&D3DCLEAR_TARGET){if(portal.inside)portal.seal();else if(portal.manual)portal.captureManual();}
 	return ProxyInterface->Clear(Count, pRects, Flags, Color, Z, Stencil);
 }
 HRESULT STDMETHODCALLTYPE Direct3DDevice8::SetTransform(D3DTRANSFORMSTATETYPE State, const D3DMATRIX *pMatrix)
 {
+	portal.transform(State,pMatrix);
 	return ProxyInterface->SetTransform(State, pMatrix);
 }
 HRESULT STDMETHODCALLTYPE Direct3DDevice8::GetTransform(D3DTRANSFORMSTATETYPE State, D3DMATRIX *pMatrix)
@@ -686,7 +706,9 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::SetViewport(const D3DVIEWPORT8 *pView
 			return D3DERR_INVALIDCALL;
 	}
 
-	return ProxyInterface->SetViewport(pViewport);
+	auto hr = ProxyInterface->SetViewport(pViewport);
+	if (SUCCEEDED(hr)) portal.viewport(ProxyInterface, *pViewport);
+	return hr;
 }
 HRESULT STDMETHODCALLTYPE Direct3DDevice8::GetViewport(D3DVIEWPORT8 *pViewport)
 {
@@ -1138,7 +1160,9 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::DrawPrimitive(D3DPRIMITIVETYPE Primit
 	ApplyClipPlanes();
 	ShorePass shore(ProxyInterface);
     MarblePass marble(ProxyInterface);
-	ProxyInterface->DrawPrimitive(PrimitiveType, StartVertex, PrimitiveCount);
+	portal.before(ProxyInterface);
+    PortalFrame::Display display(portal,ProxyInterface);
+	if(SUCCEEDED(ProxyInterface->DrawPrimitive(PrimitiveType, StartVertex, PrimitiveCount))) portal.draw(ProxyInterface);
 	return D3D_OK;
 }
 HRESULT STDMETHODCALLTYPE Direct3DDevice8::DrawIndexedPrimitive(D3DPRIMITIVETYPE PrimitiveType, UINT MinIndex, UINT NumVertices, UINT StartIndex, UINT PrimitiveCount)
@@ -1146,7 +1170,9 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::DrawIndexedPrimitive(D3DPRIMITIVETYPE
 	ApplyClipPlanes();
 	ShorePass shore(ProxyInterface);
     MarblePass marble(ProxyInterface);
-	ProxyInterface->DrawIndexedPrimitive(PrimitiveType, CurrentBaseVertexIndex, MinIndex, NumVertices, StartIndex, PrimitiveCount);
+	portal.before(ProxyInterface);
+    PortalFrame::Display display(portal,ProxyInterface);
+	if(SUCCEEDED(ProxyInterface->DrawIndexedPrimitive(PrimitiveType, CurrentBaseVertexIndex, MinIndex, NumVertices, StartIndex, PrimitiveCount))) portal.draw(ProxyInterface);
 	return D3D_OK;
 }
 HRESULT STDMETHODCALLTYPE Direct3DDevice8::DrawPrimitiveUP(D3DPRIMITIVETYPE PrimitiveType, UINT PrimitiveCount, const void *pVertexStreamZeroData, UINT VertexStreamZeroStride)
@@ -1154,7 +1180,9 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::DrawPrimitiveUP(D3DPRIMITIVETYPE Prim
 	ApplyClipPlanes();
 	ShorePass shore(ProxyInterface);
     MarblePass marble(ProxyInterface);
-	ProxyInterface->DrawPrimitiveUP(PrimitiveType, PrimitiveCount, pVertexStreamZeroData, VertexStreamZeroStride);
+	portal.before(ProxyInterface);
+    PortalFrame::Display display(portal,ProxyInterface);
+	if(SUCCEEDED(ProxyInterface->DrawPrimitiveUP(PrimitiveType, PrimitiveCount, pVertexStreamZeroData, VertexStreamZeroStride))) portal.draw(ProxyInterface);
 	return D3D_OK;
 }
 HRESULT STDMETHODCALLTYPE Direct3DDevice8::DrawIndexedPrimitiveUP(D3DPRIMITIVETYPE PrimitiveType, UINT MinVertexIndex, UINT NumVertexIndices, UINT PrimitiveCount, const void *pIndexData, D3DFORMAT IndexDataFormat, const void *pVertexStreamZeroData, UINT VertexStreamZeroStride)
@@ -1162,7 +1190,9 @@ HRESULT STDMETHODCALLTYPE Direct3DDevice8::DrawIndexedPrimitiveUP(D3DPRIMITIVETY
 	ApplyClipPlanes();
 	ShorePass shore(ProxyInterface);
     MarblePass marble(ProxyInterface);
-	ProxyInterface->DrawIndexedPrimitiveUP(PrimitiveType, MinVertexIndex, NumVertexIndices, PrimitiveCount, pIndexData, IndexDataFormat, pVertexStreamZeroData, VertexStreamZeroStride);
+	portal.before(ProxyInterface);
+    PortalFrame::Display display(portal,ProxyInterface);
+	if(SUCCEEDED(ProxyInterface->DrawIndexedPrimitiveUP(PrimitiveType, MinVertexIndex, NumVertexIndices, PrimitiveCount, pIndexData, IndexDataFormat, pVertexStreamZeroData, VertexStreamZeroStride))) portal.draw(ProxyInterface);
 	return D3D_OK;
 }
 HRESULT STDMETHODCALLTYPE Direct3DDevice8::ProcessVertices(UINT SrcStartIndex, UINT DestIndex, UINT VertexCount, IDirect3DVertexBuffer8 *pDestBuffer, DWORD Flags)
@@ -2422,4 +2452,17 @@ void Direct3DDevice8::ReleaseShadersAndStateBlocks()
 		DWORD Token = *StateBlockTokens.begin();
 		DeleteStateBlock(Token);
 	}
+}
+bool BindSshPortal(IDirect3DDevice9* device,DWORD stage,uint64_t key) {
+ if(stage || portal.inside || portal.manual)return false;
+ switch(key) {
+ case 0xF82AC38976321876ull: case 0x2DEDAC2AC8EF8FD1ull:
+ case 0xF79E47F01B44B8DFull: case 0x99C6CE03021B3583ull:break;
+ default:return false;
+ }
+ if(portal.device && portal.device!=device)portal.clear();
+ portal.device=device;portal.requested=true;++stats[25];
+ portal.bound=portal.valid && portal.image && SUCCEEDED(device->SetTexture(stage,portal.image));
+ if(portal.bound)++stats[26];
+ return portal.bound;
 }

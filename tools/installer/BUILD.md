@@ -77,17 +77,18 @@ Retain the matching installer for undo. Changes to the plugin INI are backed
 up during removal. Keep a separate backup before testing and never interrupt
 installation. Rollback handles normal I/O errors, not a power failure.
 
-## Complete v2.3.2
+## Complete v2.3.17 · VierH
 
-The curated private staging root contains a verified changes.bin in Complete,
-the approved graphics in Complete/data and staged.json beside Complete. The
-staged manifest has the base, after and delta digests from the verified
-character patch and a files dictionary of the 6,235 graphics and marker files.
-Keep personal game settings and original game archives outside staging.
+Use this procedure for the current release. The RC3 and Strand procedures above describe historical packages only. Keep the private work directory outside the clone. The public source can build the runtime and installers. It does not contain game files, artwork or the private staging tree.
 
-Download the matching CI ZIP and its .sha256 file. From tools/installer run
-`python3 complete.py "$work" "$zip"` and use the printed digest as
-XIII_RC3_SHA256 for the two locked rc3 builds above. Keep rc3.json as the
-internal manifest name. Copy the binaries to Complete as
-XIIIMongooseFix-Installer-Linux and XIIIMongooseFix-Installer-Windows.exe.
-Test both on disposable clean copies before publishing the split .7z archive.
+- Put the clean Steam inputs listed in stock.json under `$work/Original`. Keep the eight approved modified files listed in complete.py under `$work/Modified` with the same relative paths.
+- Under `$work/Complete/data`, stage the two HD directories, both MFModels packages, the x86 loader, the Backgrounds directory and `system/plugins/SSH1-Barriers.bgra` (four consecutive 768 × 576 BGRA frames). Use the audited assets. content.sha256 pins their combined names and hashes and the eight modified outputs. The packer rejects extra files. Never copy a player's system or profile directory.
+- Build the Win32 plugin as described in README. Supply its path as the second argument. The script generates the release INI from the tracked template and builds both installers with the same manifest pin. Start with only data in Complete. Use a fresh release directory for each build.
+
+```bash
+tools/installer/build-complete.sh "$work" "$asi"
+python3 tools/installer/pack.py "$work"
+(cd "$work/public" && sha256sum -c SHA256SUMS)
+```
+
+Before packing, rehearse inspect, install, check and undo on disposable clean copies with both installers. Verify patched targets, restoration of originals and save preservation. Test the split archive before distribution. The release assets are all parts and SHA256SUMS from public. Attach them to the draft for the matching tag with the plugin-only ZIP from CI. Never push staging, extracted packages or local backups to Git.
