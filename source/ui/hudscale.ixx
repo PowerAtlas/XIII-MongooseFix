@@ -2,6 +2,8 @@ module;
 
 #include <common.hxx>
 #include <cstring>
+#include <cmath>
+#include "d3d8to9/ssh_camera.hpp"
 
 export module hudscale;
 
@@ -179,6 +181,36 @@ static void __fastcall DrawLine(uint8_t* pThis, void*, float fX1, float fY1, flo
     // The authored border is two pixels: UCanvas::DrawTile lays the ring down twice.
     const auto nStrokes = std::clamp(static_cast<int>(fScale * 2.0f + 0.5f), 1, 32);
     const auto fLength = std::sqrt((fX2 - fX1) * (fX2 - fX1) + (fY2 - fY1) * (fY2 - fY1));
+
+    // The engine mixes integer and half-pixel edges on the same panel.
+    // MSAA only covers half the samples on integer lines. Put the whole
+    // band on pixel centres, including the square caps at both corners.
+    const bool horizontal = fY1 == fY2;
+    if (!bHud && bGuiPass.load() && nColour == 0xff000000 && fLength > 0 &&
+        (horizontal || fX1 == fX2))
+    {
+        // The second ring is already one pixel further out.
+        const int width = (std::max)(1, nStrokes - 1);
+        const auto first = [width](float pos) {
+            return std::floor(pos - width * 0.5f + 0.501f) + 0.5f;
+        };
+        const float a = horizontal ? fX1 : fY1;
+        const float b = horizontal ? fX2 : fY2;
+        // Vertical edges own the corners. The engine already lengthens
+        // the lower horizontal by one pixel on the right.
+        const float inset = horizontal && width > 1 ? 1.0f : 0.0f;
+        const float start = first((std::min)(a, b)) + inset;
+        const float end = first((std::max)(a, b)) + width - inset;
+        const float edge = first(horizontal ? fY1 : fX1);
+        for (int i = 0; i < width; ++i)
+        {
+            if (horizontal)
+                shDrawLine.thiscall<void>(pThis, start, edge+i, end, edge+i, nColour, nStyle);
+            else
+                shDrawLine.thiscall<void>(pThis, edge+i, start, edge+i, end, nColour, nStyle);
+        }
+        return;
+    }
 
     if (nStrokes <= 1 || fLength <= 0.0f)
     {
@@ -722,14 +754,18 @@ static void __fastcall DrawPortalExec(uint8_t* pCanvas, void*, void* pStack, voi
 {
     if (!pCanvas || !bHudPass.load())
     {
+    SshPortalBegin();
         shDrawPortalExec.thiscall<void>(pCanvas, pStack, pResult);
+    SshPortalEnd();
         return;
     }
 
     const auto saved = SaveBox(pCanvas);
     const auto fOuterScale = fHudScale.load();
 
+    SshPortalBegin();
     shDrawPortalExec.thiscall<void>(pCanvas, pStack, pResult);
+    SshPortalEnd();
 
     WriteBox(pCanvas, saved);
     fHudScale = fOuterScale;
@@ -840,6 +876,7 @@ static void __fastcall GuiPostRender(uint8_t* pMaster, void*, uint8_t* pCanvas)
     const auto saved = ClampToMenuBox(pCanvas, fScale);
 
     bBandDrawn = false;
+    MongooseStoryProgress(pCanvas);
 
     bGuiPass = true;
     shGuiPostRender.thiscall<void>(pMaster, pCanvas);
@@ -882,9 +919,11 @@ static float* SixSensePositions(uint8_t* pHud)
 }
 
 #include "ammo_icon.inl"
+#include "four.inl"
 
 static void __fastcall HudPostRender(uint8_t* pHud, void*, uint8_t* pCanvas)
 {
+    if(FourInside())return; // suppress recursive camera HUD only
     ammoVariant.store(AmmoVariantFor(pHud), std::memory_order_relaxed);
 
     // The HUD lays out against the whole screen, so inside the interface pass the real values go
@@ -899,8 +938,11 @@ static void __fastcall HudPostRender(uint8_t* pHud, void*, uint8_t* pCanvas)
         *reinterpret_cast<int32_t*>(pCanvas + nOffsetSizeY) = static_cast<int32_t>(fRealClipY.load());
     }
 
+    int deferred=-1;
+    FourCameras(pHud,pCanvas,deferred);
     const auto ReClamp = [&]()
     {
+        if(deferred>=0)FourCameras(pHud,pCanvas,deferred,true);
         if (!bRestoreBox)
             return;
 

@@ -9,29 +9,11 @@ newoption {
     description = "Build the optional Rust frame and texture policy (i686-pc-windows-msvc)"
 }
 
-workspace "XIIIMongooseFix"
-   configurations { "Release", "Debug" }
-   architecture "x86"
-   location "build"
-   cppdialect "C++latest"
-   kind "SharedLib"
-   language "C++"
-   targetdir "data/system/plugins"
-   implibdir "build/%{cfg.buildcfg}"
-   symbolspath "build/%{cfg.buildcfg}/%{prj.name}.pdb"
-   targetextension ".asi"
-   buildoptions { "/dxifcInlineFunctions-" }
-
-   defines { "rsc_CompanyName=\"XIIIMongooseFix\"" }
-   defines { "rsc_LegalCopyright=\"MIT license\""}
-   defines { "rsc_InternalName=\"%{prj.name}\"", "rsc_ProductName=\"%{prj.name}\"", "rsc_OriginalFilename=\"%{cfg.buildtarget.name}\"" }
-   defines { "rsc_FileDescription=\"XIII Mongoose Fix\"" }
-   defines { "rsc_UpdateUrl=\"https://github.com/PowerAtlas/XIII-MongooseFix/releases\"" }
-
-   local versionFile = assert(io.open("VERSION", "r"))
+function versiondefines(versionPath)
+   local versionFile = assert(io.open(versionPath, "r"))
    local version = versionFile:read("*l"):gsub("%s+$", "")
    versionFile:close()
-   assert(not _OPTIONS["with-version"] or _OPTIONS["with-version"] == version, "VERSION mismatch")
+   assert(not _OPTIONS["with-version"] or _OPTIONS["with-version"] == version or versionPath ~= "VERSION", "VERSION mismatch")
    local major, minor, build = version:match("^(%d+)%.(%d+)%.(%d+)$")
    assert(major and tonumber(major) <= 65535 and tonumber(minor) <= 65535 and tonumber(build) <= 65535, "Invalid VERSION")
    local revision = "0"
@@ -59,6 +41,26 @@ workspace "XIIIMongooseFix"
    defines { "rsc_GitSHA1W=L\"" .. githash .. "\"" }
    defines { "rsc_Version=\"" .. szVersion .. "\"" }
    defines { "rsc_VersionW=L\"" .. szVersion .. "\"" }
+end
+
+workspace "XIIIMongooseFix"
+   configurations { "Release", "Debug" }
+   architecture "x86"
+   location "build"
+   cppdialect "C++latest"
+   kind "SharedLib"
+   language "C++"
+   targetdir "data/system/plugins"
+   implibdir "build/%{cfg.buildcfg}"
+   symbolspath "build/%{cfg.buildcfg}/%{prj.name}.pdb"
+   targetextension ".asi"
+   buildoptions { "/dxifcInlineFunctions-" }
+
+   defines { "rsc_CompanyName=\"XIIIMongooseFix\"" }
+   defines { "rsc_LegalCopyright=\"MIT license\""}
+   defines { "rsc_InternalName=\"%{prj.name}\"", "rsc_ProductName=\"%{prj.name}\"", "rsc_OriginalFilename=\"%{cfg.buildtarget.name}\"" }
+   defines { "rsc_FileDescription=\"XIII Mongoose Fix\"" }
+   defines { "rsc_UpdateUrl=\"https://github.com/PowerAtlas/XIII-MongooseFix/releases\"" }
 
    defines { "_CRT_SECURE_NO_WARNINGS" }
    -- d3d8to9 keeps its own log file; the fix has one.
@@ -148,4 +150,16 @@ workspace "XIIIMongooseFix"
       staticruntime "On"
 
 project "XIIIMongooseFix"
+   versiondefines("VERSION")
    setpaths("C:/Program Files (x86)/Steam/steamapps/common/XIII - Classic/", "system/XIII.exe", "system/plugins/")
+
+-- Controller, mouse and menu input for the unmodified game, without the rest of the fix. The two
+-- modules in standalone/steamdeck stand in for the ones of the same name under source.
+project "XIIISteamDeckFix"
+   versiondefines("standalone/steamdeck/VERSION")
+   targetdir ("standalone/steamdeck/system/plugins")
+   removefiles { "source/**", "data/**" }
+   files { "standalone/steamdeck/*.ixx", "standalone/steamdeck/dllmain.cpp", "standalone/steamdeck/system/plugins/*.ini" }
+   files { "source/common.hxx", "source/core/common.ixx", "source/core/logging.ixx", "source/core/settings.ixx" }
+   files { "source/display/fov.ixx", "source/input/controller.ixx", "source/input/rawmouse.ixx" }
+   files { "source/resources/Versioninfo.rc" }

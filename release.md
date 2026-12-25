@@ -1,8 +1,8 @@
 ## v2.4 preview · Chapter selection, replays and trophies
 
-**Untested preview.** This build adds the v2.4 features in code. None of them has been tested in the game yet. Use a copy of your `Save` folder and expect bugs. The stable line stays [v2.3.2 Complete Edition](https://github.com/PowerAtlas/XIII-MongooseFix/releases/tag/v2.3.2).
+**Untested preview.** This build adds the v2.4 features in code. None of them has been tested in the game yet. Use a copy of your `Save` folder and expect bugs. The stable line stays [v2.3.17 Complete Edition](https://github.com/PowerAtlas/XIII-MongooseFix/releases/tag/v2.3.17).
 
-**Plugin only.** The ZIP holds the loader, settings and the Win32 plugin. Graphics content comes from the v2.3.2 Complete Edition. Verify the download against the SHA256 file.
+**Plugin only.** The ZIP holds the loader, settings and the Win32 plugin. Graphics content comes from the v2.3.17 Complete Edition. Verify the download against the SHA256 file.
 
 What is new:
 

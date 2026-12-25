@@ -149,6 +149,26 @@ int main()
     assert(ReadProgress(root/"none",p)==State::Missing);
 
     UseSave({});
+    // A failed archive must restore MF1 and MF2. A new profile with the
+    // same name must never inherit the archived replay or progress.
+    CampaignFrame("", "Alpha", true);
+    auto mf2 = Bytes(save/"Alpha.pro.mongoose2");
+    fs::create_directory(save/"Alpha.pro.replay");
+    assert(!ArchiveProfile("Alpha"));
+    assert(Bytes(save/"Alpha.pro.mongoose2")==mf2);
+    assert(Bytes(save/"Alpha.pro.mongoose")=="MF1 0 0 0 1\n");
+    fs::remove(save/"Alpha.pro.replay");
+    Put(save/"Alpha.pro.replay", "checkpoint");
+    Put(save/"Alpha.pro.replay.mongoose", "gallery");
+    assert(ArchiveProfile("Alpha"));
+    auto archived = fs::directory_iterator(save/"ProfileBackups")->path();
+    assert(Bytes(archived/"Alpha.pro")==alphaPro);
+    assert(Bytes(archived/"Alpha.pro.mongoose2")==mf2);
+    assert(Bytes(archived/"Alpha.pro.replay")=="checkpoint");
+    assert(Bytes(archived/"Alpha.pro.replay.mongoose")=="gallery");
+    assert(Bytes(save/"Beta.pro")==betaPro);
+    for (auto suffix : profileSuffixes)
+        assert(!fs::exists((save/"Alpha.pro") += suffix));
     fs::remove_all(root);
     return 0;
 }
