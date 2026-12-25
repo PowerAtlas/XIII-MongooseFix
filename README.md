@@ -19,11 +19,24 @@ Choose **Complete** for the full graphics and campaign update. The source downlo
 ### Install Complete
 
 1. Close XIII and back up your installation and saves. Start from a clean Steam copy. If you have the small plugin ZIP installed, remove its three files first and restore any originals. Use the matching uninstaller for earlier content packs. The installer refuses conflicting mods.
-2. Download **every numbered part** of `XIII-MongooseFix-Complete-v2.3.17.7z` into one directory. Keep the filenames unchanged. Verify the downloads against SHA256SUMS. Open **.001** with 7-Zip and extract once outside the game directory. Allow at least 35 GB free in addition to the downloads for extraction and installation.
+2. Download `SHA256SUMS` and **all three numbered parts** of `XIII-MongooseFix-Complete-v2.3.17.7z`. Verify and extract them once outside the game directory using the instructions below. Allow at least 35 GB free in addition to the downloads for extraction and installation.
 3. Open a terminal in the extracted **Complete** directory, beside `rc3.json`, eight numbered `patch-*.bin` files and `data`. Both installers are included. Leave these files together.
 4. Replace the example path below with the folder containing Maps and system. Run the commands in order and stop if a check fails.
 
-**Verify downloads** in the directory containing the parts and SHA256SUMS. On Linux run `sha256sum -c SHA256SUMS`. On Windows run `Get-FileHash .\*.7z.* -Algorithm SHA256` and compare every hash and part name. Stop on any mismatch.
+**Linux and Steam Deck · Extract Complete**
+
+If your file manager reports a **“Seek error”**, use 7-Zip in a terminal. Put `.001`, `.002`, `.003` and `SHA256SUMS` in the same folder outside the game directory. Keep their original names. Open a terminal in that folder and run the following commands.
+
+```sh
+sha256sum -c SHA256SUMS &&
+7z x XIII-MongooseFix-Complete-v2.3.17.7z.001
+```
+
+If a check fails, download the affected part again and repeat the check. If your system provides `7zz` instead of `7z`, use `7zz x` in the second line. 7-Zip reads all three parts automatically. Extract only once, then open the resulting `Complete` folder. You can skip the separate plugin ZIP.
+
+**Windows · Extract Complete**
+
+Keep all three parts and `SHA256SUMS` together. In PowerShell, run `Get-FileHash .\*.7z.* -Algorithm SHA256` and compare every hash and part name with `SHA256SUMS`. Stop on any mismatch. Open **.001** with 7-Zip and extract once.
 
 **Windows PowerShell (x64)**
 
